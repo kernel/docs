@@ -498,28 +498,29 @@ If you swap the proxy on a browser acquired from a browser pool, the browser wil
 
 ### Bring your own proxy
 
-Select a custom proxy by `proxy.id` or `proxy.name`, and Kernel's anti-detection defaults still apply. The CAPTCHA solver is disabled unless you enable it separately.
+Attach a custom `proxy_id` to any browser — stealth or non-stealth — and Kernel's anti-detection config still applies. For full anti-detection without the managed proxy or CAPTCHA solver, launch a non-stealth browser with your own `proxy_id`:
 
 If your custom proxy performs TLS interception, provide its CA bundle when creating the proxy. See [MITM TLS](/proxies/custom#mitm-tls) for configuration details.
 
 <CodeGroup>
 ```typescript Typescript/Javascript
 const browser = await kernel.browsers.create({
-  proxy: { id: myProxy.id },
+  stealth: false,
+  proxy_id: myProxy.id,
 });
 ```
 
 ```python Python
 browser = kernel.browsers.create(
-    proxy={"id": my_proxy.id},
+    stealth=False,
+    proxy_id=my_proxy.id,
 )
 ```
 
 ```go Go
 browser, err := client.Browsers.New(ctx, kernel.BrowserNewParams{
-	Proxy: kernel.BrowserProxyConfigParam{
-		ID: kernel.String(myProxy.ID),
-	},
+	Stealth: kernel.Bool(false),
+	ProxyID: kernel.String(myProxy.ID),
 })
 if err != nil {
 	panic(err)
@@ -528,29 +529,27 @@ _ = browser
 ```
 </CodeGroup>
 
-### Route a browser directly
+### Disable default proxy on stealth browsers
 
-To route a browser directly while keeping automatic CAPTCHA solving enabled, set `proxy.mode` to `direct`:
+[Stealth browsers](/browsers/bot-detection/stealth) are automatically assigned a proxy. To disable this on a running stealth browser and route traffic directly, set `disable_default_proxy` to `true`:
 
 <CodeGroup>
 ```typescript Typescript/Javascript
 await kernel.browsers.update(browser.session_id, {
-  proxy: { mode: 'direct' },
+  disable_default_proxy: true,
 });
 ```
 
 ```python Python
 kernel.browsers.update(
     browser.session_id,
-    proxy={"mode": "direct"},
+    disable_default_proxy=True,
 )
 ```
 
 ```go Go
 if _, err := client.Browsers.Update(ctx, browser.SessionID, kernel.BrowserUpdateParams{
-	Proxy: kernel.BrowserProxyConfigParam{
-		Mode: kernel.BrowserProxyModeDirect,
-	},
+	DisableDefaultProxy: kernel.Bool(true),
 }); err != nil {
 	panic(err)
 }
@@ -558,7 +557,7 @@ if _, err := client.Browsers.Update(ctx, browser.SessionID, kernel.BrowserUpdate
 </CodeGroup>
 
 <Info>
-Changing `proxy` only changes egress. It doesn't enable or disable the CAPTCHA solver.
+`disable_default_proxy` can only be used with stealth browsers and cannot be combined with `proxy_id`.
 </Info>
 
 ## Delete a proxy
