@@ -66,7 +66,10 @@ import Kernel from "@onkernel/sdk";
 import { CuaAgent } from "@onkernel/cua-agent";
 
 const client = new Kernel({ apiKey: process.env.KERNEL_API_KEY! });
-const browser = await client.browsers.create({ stealth: true });
+const browser = await client.browsers.create({
+  captcha_solver: { enabled: true },
+  proxy: { mode: "default" },
+});
 
 const agent = new CuaAgent({
   browser,
@@ -96,7 +99,7 @@ Set the matching provider key (`ANTHROPIC_API_KEY`, `OPENAI_API_KEY`, `GOOGLE_AP
 
 - **No local browser management**: Run computer use automations without installing or maintaining browsers locally
 - **Scalability**: Launch multiple browser sessions in parallel for concurrent AI agents
-- **Stealth mode**: Built-in anti-detection features for reliable web interactions
+- **Anti-detection**: Built-in anti-detection defaults, plus optional CAPTCHA solving and managed proxies
 - **Session state**: Maintain browser state across runs via [Profiles](/browsers/profiles)
 - **Live view**: Debug your agents with real-time browser viewing
 - **Cloud infrastructure**: Run computationally intensive AI agents without local resource constraints
@@ -105,6 +108,6 @@ Set the matching provider key (`ANTHROPIC_API_KEY`, `OPENAI_API_KEY`, `GOOGLE_AP
 
 - Read the [Computer Controls API](/browsers/computer-controls) reference for the full set of mouse, keyboard, and screenshot actions
 - Check out [live view](/browsers/live-view) for debugging your automations
-- Learn about [stealth mode](/browsers/bot-detection/stealth) for avoiding detection
+- Learn about [CAPTCHA solving and proxies](/browsers/bot-detection/stealth) for avoiding detection
 - Learn how to properly [terminate browser sessions](/browsers/termination)
 - Learn how to [deploy](/apps/deploy) your computer use app to Kernel
