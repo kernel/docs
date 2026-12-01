@@ -3,15 +3,15 @@ title: "macOS Browsers"
 description: "Run Chrome on a macOS host instead of Linux"
 ---
 
-A macOS browser is Chrome running on macOS, on Apple silicon Macs. Use it when a site needs to see a real Mac rather than a Linux browser, for example when a [macOS fingerprint](/browsers/bot-detection/fingerprints) on Linux still gets flagged. You connect to it like any other Kernel browser, over CDP with Playwright or Puppeteer, and can watch and control it through [live view](/browsers/live-view).
+macOS browsers run Chrome on macOS, on Apple silicon Macs, instead of on Linux. Use them when a site needs to see a real Mac.
 
 <Warning>
-macOS browsers are in closed beta, and capacity is limited. To use them, [contact support](mailto:support@kernel.sh) with your use case and the websites you want to access.
+macOS browsers are in closed beta. Contact [support](mailto:support@kernel.sh) for access. macOS browsers are headful only, run only in the `us-east` region, and don't support [standby mode](/browsers/standby).
 </Warning>
 
 ## Create a macOS browser
 
-Set `platform.os` to `macos` when you create the browser:
+Kernel browsers run on Linux unless you ask for macOS. To get a macOS browser, set `platform.os` to `macos` when you create it:
 
 <CodeGroup>
 ```typescript Typescript/Javascript
@@ -22,8 +22,6 @@ const kernel = new Kernel();
 const kernelBrowser = await kernel.browsers.create({
   platform: { os: 'macos' },
 });
-
-console.log(kernelBrowser.platform?.os); // "macos"
 ```
 
 ```python Python
@@ -34,8 +32,6 @@ kernel = Kernel()
 kernel_browser = kernel.browsers.create(
     platform={"os": "macos"},
 )
-
-print(kernel_browser.platform.os if kernel_browser.platform else None)  # "macos"
 ```
 
 ```go Go
@@ -43,7 +39,6 @@ package main
 
 import (
 	"context"
-	"fmt"
 
 	"github.com/kernel/kernel-go-sdk"
 )
@@ -58,7 +53,7 @@ func main() {
 	if err != nil {
 		panic(err)
 	}
-	fmt.Println(kernelBrowser.Platform.Os) // "macos"
+	_ = kernelBrowser
 }
 ```
 
@@ -67,80 +62,28 @@ kernel browsers create --platform-os macos
 ```
 </CodeGroup>
 
-`platform` needs SDK `0.154.0` or later and CLI `v0.54.0` or later. If you omit it, or set `os` to `linux`, you get a Linux browser.
+`platform` requires SDK `0.154.0` or later, or CLI `v0.54.0` or later. The browser response reports the host OS in `platform.os`.
 
-`platform` and `fingerprint` are different settings. `platform.os` picks the operating system the browser runs on. `fingerprint.os` only changes what a Linux browser reports to websites, and macOS browsers don't accept it.
+`platform.os` is different from [`fingerprint.os`](/browsers/bot-detection/fingerprints): `platform.os` picks the operating system the browser runs on, while `fingerprint.os` only changes what a Linux browser reports to websites.
 
 ## Supported settings
 
-macOS browsers are headful and run in the `us-east` region. These settings aren't supported, and a request that sets any of them returns `400 unsupported_configuration`:
+You can set the browser's [locale and timezone](/browsers/location), the [CAPTCHA solver](/browsers/bot-detection/stealth), and a [proxy](/proxies/overview). These work as they do on Linux: without `captcha_solver` or `stealth`, the browser uses direct egress. You can also turn the CAPTCHA solver on or off on a running macOS browser with `captcha_solver_enabled`, even if you created it without the solver.
 
-| Setting | What to do |
-|---------|------------|
-| `headless: true` | Omit `headless`, or set it to `false`. |
-| `gpu` | Omit it. Any value is rejected, including `false`. |
-| `memory` and `video_memory` | Omit them. |
-| `profile` | Omit it. [Profiles](/browsers/profiles) aren't available on macOS yet. |
-| `fingerprint` | Omit it. The browser already presents macOS. |
-| `region` other than `us-east` | Omit `region`, or set it to `us-east`. |
+macOS browsers don't support `headless: true`, `gpu`, `memory`, `video_memory`, `profile`, `fingerprint`, or a `region` other than `us-east`. A request that sets any of them fails with HTTP `400` (`unsupported_configuration`), and `unsupported_fields` lists them. `gpu` is rejected even when it's `false`, so omit it. [Browser pools](/browsers/pools) create Linux browsers only.
 
-You can set the browser's [locale and timezone](/browsers/location) with `location`. [Browser pools](/browsers/pools) create Linux browsers only.
+## Capacity
 
-## CAPTCHA solver and proxies
+Each Mac runs a few macOS browsers at a time, and Kernel keeps them booted and ready so a create doesn't wait for macOS to start. When every macOS browser is in use, creation fails with HTTP `529` (`capacity_exhausted`). A browser frees up when another session ends, and its replacement takes up to about a minute to be ready. The SDKs' automatic retries finish within a few seconds, so retry in your own code with a longer backoff, for example every 15 seconds.
 
-The CAPTCHA solver and proxies work as they do on Linux:
+Kernel deletes a macOS browser's VM when its session ends and boots a fresh one for the next session. [Delete the browser](/browsers/termination) as soon as you're done with it, so capacity frees up sooner.
 
-- **No options:** the CAPTCHA solver is off and the browser uses direct egress.
-- **`captcha_solver: { enabled: true }`:** the solver is on, and the browser still uses direct egress.
-- **`stealth: true`, or `captcha_solver` with `proxy: { mode: 'default' }`:** the solver is on, and traffic goes through Kernel's default [stealth](/browsers/bot-detection/stealth) proxy.
-- **`proxy` with an `id` or `name`:** traffic goes through your [proxy](/proxies/overview).
+## Use cases
 
-You can turn the CAPTCHA solver on or off on a running macOS browser with `captcha_solver_enabled`, even if you created it without the solver:
+macOS browsers are useful for:
+- Sites that block or degrade Linux browsers, even with a [macOS fingerprint](/browsers/bot-detection/fingerprints)
+- Testing how a site behaves for visitors on Chrome for Mac
 
-<CodeGroup>
-```typescript Typescript/Javascript
-await kernel.browsers.update(kernelBrowser.session_id, {
-  captcha_solver_enabled: true,
-});
-```
+## Availability
 
-```python Python
-kernel.browsers.update(
-    kernel_browser.session_id,
-    captcha_solver_enabled=True,
-)
-```
-
-```go Go
-_, err = client.Browsers.Update(ctx, kernelBrowser.SessionID, kernel.BrowserUpdateParams{
-	CaptchaSolverEnabled: kernel.Bool(true),
-})
-if err != nil {
-	panic(err)
-}
-```
-</CodeGroup>
-
-The change takes effect immediately, but the browser object keeps reporting the `captcha_solver` setting you created it with.
-
-## Live view
-
-A macOS browser's live view always allows control. Read-only live view isn't available, so create live view URLs with `scope: 'control'`. Because `scope` defaults to `read`, a request without it returns `400 live_view_unavailable`. See [live view](/browsers/live-view) for how to create and share URLs.
-
-## Capacity and lifecycle
-
-Each Mac runs only a few macOS browsers at a time. Kernel keeps them booted and ready, so a create returns as soon as one is free instead of waiting for macOS to start. When every macOS browser is in use, the create returns `529 capacity_exhausted`.
-
-The SDKs retry a `529` twice within a few seconds. That usually isn't long enough, because a slot frees only when another session ends, and a new macOS browser then takes up to about a minute to be ready. Retry in your own code with a longer backoff, for example every 15 seconds for a few minutes.
-
-macOS browsers don't support [standby mode](/browsers/standby). Kernel deletes the browser's VM when its session ends, and boots a fresh one for the next session. [Delete the browser](/browsers/termination) as soon as you're done with it, so its slot goes back to the pool sooner.
-
-## Errors
-
-| Status | Code | Message | What to do |
-|--------|------|---------|------------|
-| 400 | `unsupported_configuration` | `the requested settings are not supported on macOS` | Remove the settings listed in `unsupported_fields`. See [Supported settings](#supported-settings). |
-| 400 | `invalid_request` | `platform.os must be linux or macos` | Send `linux` or `macos`. Values are case-sensitive. |
-| 400 | `live_view_unavailable` | `macOS browsers have no read-only live view; use scope control` | Create the live view URL with `scope: 'control'`. |
-| 503 | `platform_unavailable` | `macOS browser hosts are not available` | macOS browsers aren't available right now. Contact support if this persists. |
-| 529 | `capacity_exhausted` | `capacity exhausted` | Every macOS browser is in use. Retry with backoff, as described in [Capacity and lifecycle](#capacity-and-lifecycle). |
+macOS browsers are in closed beta. Contact [support](mailto:support@kernel.sh) for access.
