@@ -41,7 +41,7 @@ KERNEL accepts both kinds of assertion that Claude sends. You choose one as the 
 | --- | --- | --- |
 | **Identity source in Claude** | **Claude-issued** | **IdP-managed** |
 | **Who signs the assertion** | Claude, under an issuer URL that belongs to your Claude organization: `https://identity.anthropic.com/issuers/<issuer-id>` | Your identity provider, under its own issuer URL, such as `https://acme.okta.com`. Claude currently supports Okta. |
-| **How KERNEL finds the member** | By email address. The address on the member's Claude account must equal a verified address on their KERNEL account. | By single sign-on identity. The assertion's subject must equal the identity the member uses to sign in to KERNEL through your [SSO](/info/sso) connection. KERNEL never falls back to email. |
+| **How KERNEL finds the member** | By email address. The address on the member's Claude account must equal an address on their KERNEL account that's verified, or that's on an email domain your KERNEL organization has verified. | By single sign-on identity. The assertion's subject must equal the identity the member uses to sign in to KERNEL through your [SSO](/info/sso) connection: the `sub` claim for an OIDC connection, or the SAML NameID in the `sub_id` claim for a SAML connection. KERNEL never falls back to email. |
 | **What you need** | Nothing beyond the [prerequisites](#before-you-begin). | Your Claude organization and your KERNEL organization both sign in through the same Okta org. |
 
 Start with Claude-issued assertions unless you want your identity provider to decide who can reach KERNEL from Claude. You can [trust both](#use-more-than-one-issuer) at the same time.
@@ -51,7 +51,7 @@ Start with Claude-issued assertions unless you want your identity provider to de
 - **Your Claude organization is on a Team or Enterprise plan**, and you're an Owner or Primary Owner of it.
 - **You're an organization admin in KERNEL** (the `org:admin` role). Members can't view or change these settings, and neither can an API key or an OAuth token. Only an admin signed in to the dashboard can, or an admin approving [express admin setup](#option-1-express-admin-setup-recommended).
 - **Everyone who connects is already a member of your KERNEL organization.** Enterprise Managed Auth never creates KERNEL accounts or adds members. An assertion for someone who isn't a member is refused, so invite people to KERNEL before you roll Auto-connect out to them.
-- **For Claude-issued assertions**, each member's Claude account uses an email address that's verified on their KERNEL account. KERNEL compares the whole address and ignores letter case, so `alex+claude@acme.com` doesn't match `alex@acme.com`.
+- **For Claude-issued assertions**, each member's Claude account uses an email address that's on their KERNEL account. The address must be verified there, or be on an email domain your KERNEL organization has verified. KERNEL compares the whole address and ignores letter case, so `alex+claude@acme.com` doesn't match `alex@acme.com`.
 - **For identity provider-issued assertions**, your KERNEL organization has an active [SSO](/info/sso) connection to the same Okta org your Claude organization signs in through, and each member has signed in to KERNEL through it at least once. SSO is part of the [Enterprise plan](/info/enterprise).
 
 ## Option 1: Express admin setup (recommended)
@@ -140,8 +140,8 @@ For a Claude issuer, KERNEL accepts assertions only from Claude's own client, `h
 Choose what members can do and which project they work in. See [Permissions and project scoping](#permissions-and-project-scoping). Then save the issuer.
 </Step>
 
-<Step title="Enter your tenant ID in Claude">
-Back in Claude's Auto-connect setup, paste your KERNEL **Tenant ID** into the **Tenant ID** field, then click **Test connection**.
+<Step title="Finish in Claude">
+Back in Claude's Auto-connect setup, paste your KERNEL **Tenant ID** into the **Tenant ID** field if Claude shows one. Then click **Test connection** under **Connection status**.
 </Step>
 </Steps>
 
@@ -223,7 +223,7 @@ Permissions are the same [actions](/info/api-key-permissions#actions) that scope
 
 - **Project-scoped modes offer project actions only.** With `selected_project` or `per_user_project`, you can't choose organization-wide actions such as `projects:create` or `audit_logs:read`, and the token can't reach anything outside its one project.
 - **`api_keys:*` actions are never granted.** A token issued through Enterprise Managed Auth can't create, read, rotate, or delete API keys.
-- **A token gets no more than Claude asks for.** When a token request or the assertion lists scopes, KERNEL grants only the actions that are both requested and in the member's permissions. If none are, KERNEL refuses the request with `invalid_scope`.
+- **A token gets no more than Claude asks for.** Scopes can arrive in two places: the `scope` parameter of Claude's token request, and the `scope` claim your identity provider signs into the assertion. KERNEL grants only the actions that are in the member's permissions and in every scope list that's present. If no action is in all of them, KERNEL refuses the request with `invalid_scope`.
 
 Grant members only what they use from Claude. Admin permissions are useful when admins need more than members do, such as deleting resources, without widening everyone's access.
 
@@ -233,9 +233,11 @@ Grant members only what they use from Claude. Admin permissions are useful when 
 | --- | --- | --- |
 | `selected_project` | One project you choose. The dashboard preselects your organization's [default project](/info/projects#the-default-project). | Everyone shares the same browsers, profiles, and credentials. |
 | `all_projects` | Any project in the organization. | Members already work across projects and you trust them with all of them. |
-| `per_user_project` | A personal project that belongs to one member. | Members' browsers, profiles, and saved logins need to stay separate from each other. |
+| `per_user_project` | A personal project, one for each member. | Each member's work from Claude needs to land in a project of its own. |
 
 With `selected_project` and `per_user_project`, each token is bound to one project. If the project you selected is archived or deleted, KERNEL refuses the request with `access_denied` and doesn't fall back to another project.
+
+Project scope limits only the tokens issued through Enterprise Managed Auth. It doesn't change what a member can reach in the dashboard or with an API key or another credential, so a personal project isn't private to its member.
 
 ### Personal projects
 
@@ -265,7 +267,9 @@ KERNEL limits how many personal projects it creates for one organization, and st
 | One issuer | Disable or remove the trusted issuer. | Every token issued through that issuer. |
 | Tokens with outdated access | Edit the issuer's permissions, project scope, allowed client IDs, or SSO connection. | Every token issued through that issuer before the edit. Claude then gets a new token with the new settings. |
 
-New token requests are refused at once. Tokens already issued stop working within 60 seconds. Turning access off doesn't delete the browsers, profiles, or projects members created.
+Tokens already issued stop working within 60 seconds. After you turn off Enterprise Managed Auth, or disable or remove an issuer, KERNEL refuses new token requests through it at once. After an edit, new token requests succeed under the changed settings.
+
+Turning access off doesn't delete the browsers, profiles, or projects members created.
 
 ### Offboard a member
 
@@ -283,11 +287,11 @@ Enterprise Managed Auth doesn't do this for you. Removing someone only from Clau
 </Step>
 
 <Step title="Clean up their personal project">
-If you use `per_user_project`, archive the person's personal project, or delete it along with the browsers, profiles, and credentials in it.
+If you use `per_user_project`, archive the person's personal project. To delete it instead, remove the browsers, profiles, credentials, and other active resources in it first: KERNEL deletes only an [empty project](/info/projects#delete-a-project).
 </Step>
 </Steps>
 
-A token issued before you removed the person can keep working until it expires, which is at most 10 minutes later. To cut access sooner, disable the trusted issuer, which revokes its tokens for every member within 60 seconds. Enable it again afterwards and Claude reconnects everyone else without a prompt.
+A token issued before you removed the person can keep working until it expires, which is at most 10 minutes later. To cut access sooner, disable every trusted issuer the person could have connected through, or turn off **Enterprise Managed Auth** if you aren't sure which ones. Either way, tokens stop working within 60 seconds for every member who connected through what you turned off, not only for the person who left. Turn it back on afterwards and Claude reconnects the remaining members without a prompt.
 
 ## Verify and troubleshoot
 
@@ -309,18 +313,22 @@ Start with Claude's **Test connection** button, under **Connection status** in t
 | | The assertion's `iss` isn't a trusted issuer URL, character for character. | Compare `iss` with the issuer URL you entered, including the path and a trailing slash. For Okta, use the org URL without `/oauth2/default`. |
 | | `aud_tenant` isn't your organization. | Enter your KERNEL **Tenant ID** in Claude or in Okta. |
 | | `client_id` isn't allowed for the issuer. | For an identity provider issuer, add `https://claude.ai/oauth/mcp-oauth-client-metadata` to its allowed client IDs and register the same client ID in Okta. |
-| | Claude-issued: nobody in your KERNEL organization has the assertion's `email` as a verified address. | Invite the person to your KERNEL organization, or have them verify that address on their KERNEL account. |
-| | Identity provider-issued: the assertion's subject isn't linked to a member. | Have the person sign in to KERNEL through SSO, then click **Sync SSO users**. Check that Okta's resource app is the one your KERNEL SSO connection uses. |
+| | Claude-issued: no member of your KERNEL organization has the assertion's `email` as an address that's verified or on an email domain your organization has verified. | Invite the person to your KERNEL organization, or have them verify that address on their KERNEL account. |
+| | Identity provider-issued: the assertion's subject isn't linked to a member. The subject is `sub` for an OIDC connection and the NameID in `sub_id` for a SAML connection. | Have the person sign in to KERNEL through SSO, then click **Sync SSO users**. Check that Okta's resource app is the one your KERNEL SSO connection uses. |
 | | The SSO connection linked to the issuer was disabled or changed. | Reactivate the connection, or edit the issuer to select the current one. |
 | | The assertion expired, or was presented before. | Run **Test connection** again. Each run uses a new assertion. |
 | `invalid_target` | The request's `resource` isn't `https://mcp.onkernel.com/mcp`. | Check that the connector's URL in Claude is `https://mcp.onkernel.com/mcp`, and set **Resource identifier** in Okta to the same value. |
 | `invalid_scope` | The request names a scope KERNEL doesn't know, or an empty scope. | In Okta, list only KERNEL [actions](/info/api-key-permissions#actions) under **Scopes**. |
-| | None of the requested scopes are in the member's permissions. | Add the actions the member needs to the issuer's permissions, or to the scopes Okta allows. |
+| | No action is in the member's permissions and in every scope list at once. | In **Test connection**, compare the `scope` Claude sent with the `scope` claim in the assertion. Then add the missing actions to whichever is narrower: the issuer's permissions in KERNEL, or the scopes Okta allows. |
 | `access_denied` | The issuer's selected project is archived or deleted. | Restore the project if it's archived, or edit the issuer to select another one. |
 | | The member's personal project is archived. | Restore it. |
 | | The member has no personal project and automatic project creation is off. | Turn on automatic project creation for the issuer. |
 | | During express admin setup: you aren't an admin of the organization you chose. | Ask an organization admin to run the setup, or choose a different organization. |
+| | During express admin setup with **IdP-managed**: the issuer Claude sent isn't the issuer of exactly one active SSO connection in your organization. | Check that your KERNEL [SSO](/info/sso) connection is active and uses the same Okta org as Claude, or [add the issuer manually](#add-an-okta-trusted-issuer). |
 | `issuer_in_use` | Another KERNEL organization has registered this issuer URL. | If you own the other organization, remove the issuer there first. Otherwise, [contact support](/info/support). |
 | `temporarily_unavailable` | KERNEL couldn't verify the member's account or fetch the issuer's signing keys. | Retry. Claude presents a new assertion on the next request. |
 
-If express admin setup fails right after you approved it, the settings changed between your approval and Claude completing the setup, for example because another admin edited an issuer. Click **Connect** again.
+Express admin setup changes nothing when it fails, and Claude shows the error KERNEL returned. Two more causes are specific to it:
+
+- **Your approval is out of date.** The Enterprise Managed Auth settings changed between your approval and Claude completing the setup, for example because another admin edited an issuer. Click **Connect** again.
+- **Your organization has no active default project.** Express admin setup scopes the new issuer to the [default project](/info/projects#the-default-project). Restore that project, or [set up manually](#option-2-set-up-manually-in-the-dashboard) and select a different one.
