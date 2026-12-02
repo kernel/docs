@@ -62,11 +62,18 @@ Whatever the kind, the assertion must name an existing, active member of your KE
 
 ## Before you begin
 
-- **Your Claude organization is on a Team or Enterprise plan**, and you're an Owner or Primary Owner of it.
+Every kind of issuer needs these:
+
 - **You're an organization admin in KERNEL** (the `org:admin` role). Members can't view or change these settings, and neither can an API key or an OAuth token. Only an admin signed in to the dashboard can, or an admin approving [express admin setup](#option-1-express-admin-setup-recommended).
-- **Everyone who connects is already a member of your KERNEL organization.** Enterprise Managed Auth never creates KERNEL accounts or adds members. An assertion for someone who isn't a member is refused, so invite people to KERNEL before you roll Auto-connect out to them.
+- **Everyone who connects is already a member of your KERNEL organization.** Enterprise Managed Auth never creates KERNEL accounts or adds members. An assertion for someone who isn't a member is refused, so invite people to KERNEL before you roll this out to them.
+
+Claude's Auto-connect also needs these:
+
+- **Your Claude organization is on a Team or Enterprise plan**, and you're an Owner or Primary Owner of it.
 - **For Claude-issued assertions**, each member's Claude account uses an email address that's on their KERNEL account. The address must be verified there, or be on an email domain your KERNEL organization has verified. KERNEL compares the whole address and ignores letter case, so `alex+claude@acme.com` doesn't match `alex@acme.com`.
-- **For identity provider-issued assertions**, your KERNEL organization has an active [SSO](/info/sso) connection to the same Okta org your Claude organization signs in through, and each member has signed in to KERNEL through it at least once. SSO is part of the [Enterprise plan](/info/enterprise).
+- **For Claude's IdP-managed identity source**, your KERNEL organization has an active [SSO](/info/sso) connection to the same Okta org your Claude organization signs in through, and each member has signed in to KERNEL through it at least once. SSO is part of the [Enterprise plan](/info/enterprise). Setting up Cross App Access in Okta takes an Okta super admin.
+
+A [generic OIDC issuer](#add-a-generic-oidc-issuer) needs neither a Claude organization nor an SSO connection. That section lists what it needs instead.
 
 ## Option 1: Express admin setup (recommended)
 
@@ -182,7 +189,7 @@ Use the same Okta app integration that backs your KERNEL enterprise SSO connecti
 
 <Steps>
 <Step title="Add the issuer and link your enterprise SSO connection">
-On the **Enterprise Managed Auth** page, add a trusted issuer and choose the `idp` kind. Select your organization's active enterprise SSO connection to link it to the issuer (`sso_connection_id`). Both OIDC and SAML connections work. For a SAML connection, also enter the NameID format your identity provider sends.
+On the **Enterprise Managed Auth** page, add a trusted issuer and choose the `idp` kind. Select your organization's active enterprise SSO connection to link it to the issuer (`sso_connection_id`). Both OIDC and SAML connections work. For a SAML connection, also enter the NameID format your identity provider sends, and its NameID qualifiers if it uses them. KERNEL checks the SAML issuer, NameID format, and qualifiers of every assertion against the issuer's settings, so they must match what your identity provider sends exactly.
 
 KERNEL uses the connection to find members, and rechecks on every token request that it's still active and still points at the same identity provider. If you disable or reconfigure the connection, Auto-connect stops until you update the issuer.
 </Step>
@@ -214,10 +221,11 @@ There's no step for syncing users. KERNEL links your existing members' SSO ident
 
 A generic OIDC issuer is an `idp` issuer with no enterprise SSO connection. Use it for a custom or internal OIDC issuer that signs ID-JAG assertions for your employees, such as an agent platform your company runs. Claude's Auto-connect doesn't use this kind.
 
-It differs from an SSO-bound issuer in two ways:
+Before you add one, check that it meets these requirements:
 
+- **The issuer is reachable over public HTTPS.** Its issuer URL is an `https` URL, and KERNEL fetches `<issuer URL>/.well-known/openid-configuration` and the `jwks_uri` it names from the public internet. An issuer that's reachable only inside your network doesn't work.
 - **KERNEL finds the member by email.** The assertion's `email` claim must equal an address on an existing, active member's KERNEL account that's verified, or that's on an email domain your KERNEL organization has verified. KERNEL compares the whole address and ignores letter case.
-- **Only confidential OAuth clients can present its assertions.** The client authenticates to the token endpoint with `client_secret_basic`, and its client ID must be in the issuer's allowed client IDs. A public client, which has no secret, isn't accepted for this kind. To register a confidential client for your issuer, [contact support](/info/support).
+- **Only confidential OAuth clients can present its assertions.** The client is registered with KERNEL for the JWT bearer grant, authenticates to the token endpoint with `client_secret_basic`, and has its client ID in the issuer's allowed client IDs. A public client, which has no secret, isn't accepted for this kind, and neither is a confidential client that isn't registered for that grant. To register one for your issuer, [contact support](/info/support).
 
 <Warning>
 Whoever controls a generic OIDC issuer chooses the `email` in every assertion it signs, so they can sign in as any member of your organization. Trust only an issuer your organization operates, and grant it the narrowest [permissions and project scope](#permissions-and-project-scoping) that work.
@@ -231,7 +239,7 @@ On the **Enterprise Managed Auth** page, add a trusted issuer and choose the `id
 <Step title="Enter the exact issuer URL">
 For the issuer URL, enter the `iss` value your issuer puts in its assertions, such as `https://agents.acme.com`. KERNEL matches the whole URL, character for character.
 
-KERNEL fetches the issuer's signing keys from the `jwks_uri` in `https://agents.acme.com/.well-known/openid-configuration`, and that document's `issuer` must equal the issuer URL.
+KERNEL reads the issuer's signing keys from the `jwks_uri` in `https://agents.acme.com/.well-known/openid-configuration`, and that document's `issuer` must equal the issuer URL.
 </Step>
 
 <Step title="Allow the confidential client">
@@ -245,15 +253,7 @@ Choose what members can do and which project they work in. See [Permissions and 
 
 Express admin setup can't register a generic OIDC issuer, and running it [replaces](#option-1-express-admin-setup-recommended) one you've added.
 
-Your issuer signs each assertion with ES256 or RS256 and sets the `typ` header to `oauth-id-jag+jwt`. The assertion carries `iss`, `sub`, `email`, `client_id`, a unique `jti`, `aud` set to `https://auth.onkernel.com`, and `iat` and `exp` no more than 10 minutes apart. If it carries `aud_tenant`, the value must be your **Kernel Org ID**. The client then exchanges it for an access token:
-
-```bash
-curl https://auth.onkernel.com/token \
-  -u "$KERNEL_CLIENT_ID:$KERNEL_CLIENT_SECRET" \
-  -d grant_type=urn:ietf:params:oauth:grant-type:jwt-bearer \
-  -d resource=https://mcp.onkernel.com/mcp \
-  --data-urlencode "assertion=$ID_JAG_ASSERTION"
-```
+Your issuer signs each assertion with ES256 or RS256 and sets the `typ` header to `oauth-id-jag+jwt`. The assertion carries `iss`, `sub`, `email`, `client_id`, a unique `jti`, `aud` set to `https://auth.onkernel.com`, and `iat` and `exp` no more than 10 minutes apart. If it carries `aud_tenant`, the value must be your **Kernel Org ID**. The client exchanges the assertion at `https://auth.onkernel.com/token` with the JWT bearer grant (`urn:ietf:params:oauth:grant-type:jwt-bearer`), authenticating with its client ID and secret.
 
 ### Use more than one issuer
 
@@ -298,7 +298,7 @@ Project scope limits only the tokens issued through Enterprise Managed Auth. It 
 
 With `per_user_project`, turn on automatic project creation to have KERNEL create each member's personal project the first time they connect.
 
-- **The name comes from the member's email address.** KERNEL takes the local part, before the `@`, and sanitizes it: it lowercases the text and replaces anything other than letters, digits, and hyphens with a hyphen. `Alex.Kim@acme.com` gets a project named `alex-kim`. If that name is already taken in your organization, KERNEL adds a short suffix.
+- **The name comes from the member's email address.** KERNEL takes the local part, before the `@`, and sanitizes it. It lowercases the text, replaces every character other than `a` to `z`, `0` to `9`, and the hyphen with a hyphen, collapses repeated hyphens into one, removes hyphens from both ends, and keeps at most 48 characters. `Alex.Kim@acme.com` gets a project named `alex-kim`. If nothing is left, the name is `user`. If the name is already taken in your organization, KERNEL adds a short suffix.
 - **The project follows the member, not the issuer.** A member keeps the same personal project when you replace the issuer through express admin setup, switch from a Claude issuer to an Okta one, or trust both.
 - **A deleted project is created again.** If a member's personal project is deleted, KERNEL creates a new, empty one the next time they connect and binds the member to it.
 - **An archived project stays closed.** If you archive a member's personal project, KERNEL refuses their requests with `access_denied` until you restore it. KERNEL doesn't create a replacement, because an admin closed that project on purpose.
