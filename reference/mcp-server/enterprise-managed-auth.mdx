@@ -265,9 +265,9 @@ KERNEL limits how many personal projects it creates for one organization, and st
 | --- | --- | --- |
 | Everyone | Turn off **Enterprise Managed Auth**. | Every token issued through any of your trusted issuers. |
 | One issuer | Disable or remove the trusted issuer. | Every token issued through that issuer. |
-| Tokens with outdated access | Edit the issuer's permissions, project scope, allowed client IDs, or SSO connection. | Every token issued through that issuer before the edit. Claude then gets a new token with the new settings. |
+| Tokens with outdated access | Edit the issuer's permissions, project scope, allowed client IDs, or SSO connection. | Every token issued through that issuer before the edit. |
 
-Tokens already issued stop working within 60 seconds. After you turn off Enterprise Managed Auth, or disable or remove an issuer, KERNEL refuses new token requests through it at once. After an edit, new token requests succeed under the changed settings.
+Tokens already issued stop working within 60 seconds. After you turn off Enterprise Managed Auth, or disable or remove an issuer, KERNEL refuses new token requests through it at once. After an edit, KERNEL checks new token requests against the changed settings, so Claude gets a new token only if they still allow it.
 
 Turning access off doesn't delete the browsers, profiles, or projects members created.
 
@@ -319,16 +319,16 @@ Start with Claude's **Test connection** button, under **Connection status** in t
 | | The assertion expired, or was presented before. | Run **Test connection** again. Each run uses a new assertion. |
 | `invalid_target` | The request's `resource` isn't `https://mcp.onkernel.com/mcp`. | Check that the connector's URL in Claude is `https://mcp.onkernel.com/mcp`, and set **Resource identifier** in Okta to the same value. |
 | `invalid_scope` | The request names a scope KERNEL doesn't know, or an empty scope. | In Okta, list only KERNEL [actions](/info/api-key-permissions#actions) under **Scopes**. |
-| | No action is in the member's permissions and in every scope list at once. | In **Test connection**, compare the `scope` Claude sent with the `scope` claim in the assertion. Then add the missing actions to whichever is narrower: the issuer's permissions in KERNEL, or the scopes Okta allows. |
+| | No action is in the member's permissions and in every scope list at once. | Pick an action the member needs, such as `browsers:use`. In **Test connection**, check whether it's in the `scope` Claude sent and in the assertion's `scope` claim, then check the issuer's permissions for the member's role in KERNEL. Add it to each one that leaves it out: the issuer's permissions in KERNEL, and the scopes Okta allows. |
 | `access_denied` | The issuer's selected project is archived or deleted. | Restore the project if it's archived, or edit the issuer to select another one. |
 | | The member's personal project is archived. | Restore it. |
 | | The member has no personal project and automatic project creation is off. | Turn on automatic project creation for the issuer. |
 | | During express admin setup: you aren't an admin of the organization you chose. | Ask an organization admin to run the setup, or choose a different organization. |
-| | During express admin setup with **IdP-managed**: the issuer Claude sent isn't the issuer of exactly one active SSO connection in your organization. | Check that your KERNEL [SSO](/info/sso) connection is active and uses the same Okta org as Claude, or [add the issuer manually](#add-an-okta-trusted-issuer). |
 | `issuer_in_use` | Another KERNEL organization has registered this issuer URL. | If you own the other organization, remove the issuer there first. Otherwise, [contact support](/info/support). |
 | `temporarily_unavailable` | KERNEL couldn't verify the member's account or fetch the issuer's signing keys. | Retry. Claude presents a new assertion on the next request. |
 
-Express admin setup changes nothing when it fails, and Claude shows the error KERNEL returned. Two more causes are specific to it:
+Express admin setup changes nothing when it fails, and Claude shows the error KERNEL returned. Three more causes are specific to it:
 
 - **Your approval is out of date.** The Enterprise Managed Auth settings changed between your approval and Claude completing the setup, for example because another admin edited an issuer. Click **Connect** again.
+- **With IdP-managed, no single SSO connection matches.** KERNEL accepts your identity provider's issuer only when it's the issuer of exactly one active [SSO](/info/sso) connection in your organization. If none matches, activate or set up the connection to the Okta org Claude signs in through, then click **Connect** again. If more than one matches, [add the issuer manually](#add-an-okta-trusted-issuer) and select the right connection.
 - **Your organization has no active default project.** Express admin setup scopes the new issuer to the [default project](/info/projects#the-default-project). Restore that project, or [set up manually](#option-2-set-up-manually-in-the-dashboard) and select a different one.
