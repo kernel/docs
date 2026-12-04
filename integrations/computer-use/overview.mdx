@@ -25,7 +25,7 @@ The loop works with any VLM that predicts actions from pixels. The models below 
     Claude's computer use tool
   </Card>
   <Card title="Gemini" icon="google" href="/integrations/computer-use/gemini">
-    Google's Gemini 2.5 Computer Use model
+    Google's Gemini computer use models
   </Card>
   <Card title="OpenAGI" icon="wand-magic-sparkles" href="/integrations/computer-use/openagi">
     OpenAGI's Lux model
@@ -48,7 +48,7 @@ Using a model that isn't listed here? Any VLM works; wire its predicted actions 
 Each model page includes a one-command template so you can deploy a working agent in minutes. For example, to scaffold the Anthropic integration:
 
 ```bash
-kernel create --name my-computer-use-app --template computer-use
+kernel create --name my-computer-use-app --template anthropic-computer-use
 ```
 
 Pick a model above to get its template, then follow the [deploy](/apps/deploy) and [invoke](/apps/invoke) guides to run your agent on Kernel.
@@ -68,17 +68,23 @@ import { CuaAgent } from "@onkernel/cua-agent";
 const client = new Kernel({ apiKey: process.env.KERNEL_API_KEY! });
 const browser = await client.browsers.create({ stealth: true });
 
-const agent = new CuaAgent({
-  browser,
-  client,
-  initialState: {
-    model: "anthropic:claude-opus-4-7", // swap to target another provider
-    systemPrompt: "You are a careful browser automation agent.",
-  },
-});
+try {
+  const agent = new CuaAgent({
+    browser,
+    client,
+    initialState: {
+      model: "anthropic:claude-opus-4-7", // swap to target another provider
+      systemPrompt: "You are a careful browser automation agent.",
+    },
+  });
 
-await agent.prompt("Open news.ycombinator.com and summarize the top story.");
+  await agent.prompt("Open news.ycombinator.com and summarize the top story.");
+} finally {
+  await client.browsers.deleteByID(browser.session_id);
+}
 ```
+
+The `finally` block deletes the browser as soon as the agent finishes or throws, instead of leaving it for the [automatic timeout](/browsers/termination#automatic-deletion-via-timeout).
 
 Switch providers by changing the `model` ref:
 
@@ -91,6 +97,8 @@ Switch providers by changing the `model` ref:
 | Yutori | `yutori:n1.5-latest` |
 
 Set the matching provider key (`ANTHROPIC_API_KEY`, `OPENAI_API_KEY`, `GOOGLE_API_KEY`, `TZAFON_API_KEY`, or `YUTORI_API_KEY`) alongside `KERNEL_API_KEY`.
+
+`@onkernel/cua-agent` doesn't support OpenAGI. To run OpenAGI's Lux model, use the [OpenAGI template](/integrations/computer-use/openagi).
 
 ## Benefits of using Kernel for computer use
 
