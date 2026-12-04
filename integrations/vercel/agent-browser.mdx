@@ -27,7 +27,7 @@ Configure Kernel via environment variables:
 |----------|-------------|---------|
 | `AGENT_BROWSER_PROVIDER` | Set to `kernel` as an alternative to the `-p kernel` flag | (none) |
 | `KERNEL_HEADLESS` | Run browser in headless mode (`true`/`false`) | `false` |
-| `KERNEL_STEALTH` | Enable stealth mode to avoid bot detection (`true`/`false`) | `true` |
+| `KERNEL_STEALTH` | Enable CAPTCHA solving with Kernel's default proxy (`true`/`false`) | `true` |
 | `KERNEL_TIMEOUT_SECONDS` | Session timeout in seconds | `300` |
 | `KERNEL_PROFILE_NAME` | Browser profile name for persistent cookies/logins | (none) |
 
@@ -47,7 +47,7 @@ Use this approach when you need full control of the Kernel browser session creat
 
 ```bash
 # Create a Kernel browser and extract the CDP URL
-SESSION=$(kernel browsers create --stealth -o json)
+SESSION=$(kernel browsers create --captcha-solver --proxy-mode default -o json)
 CDP_URL=$(echo "$SESSION" | jq -r '.cdp_ws_url')
 SESSION_ID=$(echo "$SESSION" | jq -r '.session_id')
 
@@ -74,7 +74,10 @@ import Kernel from '@onkernel/sdk';
 import { execSync } from 'child_process';
 
 const kernel = new Kernel();
-const browser = await kernel.browsers.create({ stealth: true });
+const browser = await kernel.browsers.create({
+  captcha_solver: { enabled: true },
+  proxy: { mode: 'default' },
+});
 
 console.log("Live view url:", browser.browser_live_view_url);
 
@@ -94,7 +97,10 @@ import subprocess
 from kernel import Kernel
 
 kernel = Kernel()
-browser = kernel.browsers.create(stealth=True)
+browser = kernel.browsers.create(
+    captcha_solver={"enabled": True},
+    proxy={"mode": "default"},
+)
 
 print(f"Live view url: {browser.browser_live_view_url}")
 
@@ -113,12 +119,12 @@ finally:
 
 - **No local browser management**: Run automations without installing or maintaining browsers locally
 - **Scalability**: Launch multiple browser sessions in parallel
-- **Stealth mode**: Built-in anti-detection features for web scraping
+- **Anti-detection**: Built-in anti-detection defaults, plus optional CAPTCHA solving and managed proxies
 - **Session state**: Maintain browser state across runs via [Profiles](/browsers/profiles)
 - **Live view**: Debug your automations with real-time browser viewing
 
 ## Next steps
 
 - Check out [live view](/browsers/live-view) for debugging your automations
-- Learn about [stealth mode](/browsers/bot-detection/stealth) for avoiding detection
+- Learn about [CAPTCHA solving and proxies](/browsers/bot-detection/stealth) for avoiding detection
 - Learn how to properly [terminate browser sessions](/browsers/termination)
