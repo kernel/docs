@@ -1,70 +1,78 @@
 ---
 title: "Authentication"
 sidebarTitle: "Overview"
-description: "Choose how your browser agents authenticate and reuse signed-in sessions"
+description: "Sign your browser agents in, and keep them signed in between runs"
 ---
 
-most useful browser workflows begin behind a login. KERNEL gives you two ways to authenticate browser agents without returning stored sensitive values through the api or putting them in your agent prompt: control the workflow yourself and Fill from Vault, or delegate the login and session lifecycle to Managed Auth.
+Most useful browser workflows begin behind a login. KERNEL gives your agent two ways to sign in without returning stored sensitive values through the API or putting them in your agent's prompt.
 
-Fill from Vault is the recommended approach if you require greater visibility and control over the authentication experience, while Managed Auth is preferred if you would like KERNEL to handle the login lifecycle on your behalf.
+**Fill from Vault** signs in on demand. When a login appears, your agent fills a stored credential into the page and submits it. Save the browser to a [profile](/browsers/profiles), and later runs start signed in.
+
+**Managed Auth** keeps an account signed in between runs. KERNEL checks the session in the background and attempts to sign back in when it expires, so scheduled jobs start already logged in.
+
+Start with Fill from Vault. Add Managed Auth when an unattended, repeated workflow keeps finding itself logged out between runs.
 
 ## Choose an auth approach
 
 <CardGroup cols={2}>
   <Card title="Fill from Vault" icon="vault" href="/auth/fill-from-vault">
-    **control the login workflow**
+    **Sign in when a login appears**
 
+    Your agent fills stored credentials in its own browser session. Recommended for most workflows.
   </Card>
   <Card title="Managed Auth" icon="key" href="/auth/managed-auth">
-    **delegate the login lifecycle**
+    **Stay signed in between runs**
 
+    KERNEL checks the session and attempts to sign back in, for unattended and repeated workflows.
   </Card>
 </CardGroup>
 
 | | Fill from Vault | Managed Auth |
 | --- | --- | --- |
-| **login orchestration** | your application or agent owns navigation, submission, and response handling | KERNEL runs the login flow and requests user input when needed |
-| **where login happens** | in your agent’s current browser session | in a separate browser session managed by KERNEL |
-| **credential collection** | KERNEL-hosted collection, your trusted backend, or 1Password brokered approval | Managed Auth credential, Hosted UI, React component, or programmatic flow |
-| **credential filling** | your application invokes `fill` with field names and selectors | KERNEL fills credentials as part of the managed login flow |
-| **session state** | your workflow can save the resulting state to a profile | saved to a reusable profile |
-| **ongoing recovery** | your workflow decides when and how to authenticate again | health checks and eligible automatic reauthentication attempts; your application brings the user back when input is required |
-
+| **Best for** | Agents working on behalf of a user who's present, and logins that appear mid-task | Scheduled or unattended jobs that run repeatedly against the same accounts |
+| **Who signs in** | Your agent, in its current browser session | KERNEL, in a separate browser session, before your run starts |
+| **Between runs** | Your workflow can save the session to a profile, and signs in again when the site asks | KERNEL runs health checks and attempts automatic reauthentication for eligible flows |
+| **When a user is needed** | Your agent asks the user during the task | Your application brings the user back to complete a new login |
+| **Credential collection** | KERNEL-hosted collection, your trusted backend, or 1Password brokered approval | Hosted UI, React component, programmatic flow, or a pre-stored credential |
 
 ## Common use cases
 
 ### Use Fill from Vault
 
-- an authentication prompt can appear in the middle of a longer workflow, in the same browser session.
-- your product needs to control when and how it asks for credentials.
-- your application or agent must own navigation, submission, and recovery.
+- An AI assistant does work on behalf of an end user who's available to respond.
+- A login or authentication prompt can appear in the middle of a longer workflow, in the same browser session.
+- Your product needs to control when and how it asks for credentials.
+- Your job can sign in at the start of each run, then save the session to a profile for the next one.
 
-one common use case is an ai assistant doing work on behalf of an end user. with Fill from Vault, the agent can login as the user to complete tasks on gated websites. your application or agent controls credential collection and completes the login in its current browser session.
+For example, an assistant that books travel for a user signs in to the airline's site when the login page appears, using a credential the user stored once.
 
 ### Use Managed Auth
 
-- the automation runs unattended or signs in repeatedly.
-- you want KERNEL to navigate common login, sso, and mfa flows.
-- you want health checks and eligible automatic reauthentication.
+- The automation runs unattended, on a schedule, against the same accounts each time.
+- Being logged out between runs would stall the job, and nobody is watching when it starts.
+- You want KERNEL to navigate common login, SSO, and MFA flows, and to retry the login when a session expires.
 
-one common use case is recurring website qa on a set of known sites. KERNEL handles the login flow and attempts eligible automatic recovery before the automation begins. the automation can start testing on websites without needing to login.
+For example, a nightly job that pulls invoices from a set of vendor portals starts each run already signed in, because KERNEL checked the sessions and signed back in to the ones that expired.
 
+<Note>
+  Automatic reauthentication isn't guaranteed. When a site asks for an email or SMS code, an approval, or another user action, your application must bring the user back to complete a new login. See [connection lifecycle](/auth/connection-lifecycle) for eligibility and recovery details.
+</Note>
 
 ## Understand the security boundary
 
-KERNEL doesn't return stored sensitive fields in api responses or add them to model context. the `fill` operation writes real values into the browser. Page scripts, extensions, developer tools, and an agent with unrestricted browser access can read them after fill. Use the narrowest browser permissions that your workflow supports, and only attach a vault to sessions authorized to use all of its items.
+KERNEL doesn't return stored sensitive fields in API responses or add them to model context. The `fill` operation writes real values into the browser. Page scripts, extensions, developer tools, and an agent with unrestricted browser access can read them after fill. Use the narrowest browser permissions that your workflow supports, and only attach a vault to sessions authorized to use all of its items.
 
 ## Reuse authenticated state
 
-[Profiles](/browsers/profiles) persist cookies and local storage between browser sessions. Managed Auth saves successful logins to a profile automatically. A workflow using Fill from Vault can also save the resulting browser state to a profile when it needs to reuse that session.
+[Profiles](/browsers/profiles) persist cookies and local storage between browser sessions, so either approach can start a later run signed in. A workflow using Fill from Vault saves the browser to a profile after it signs in. Managed Auth saves successful logins to a profile automatically, and keeps that profile signed in between runs.
 
 ## Next steps
 
 <CardGroup cols={2}>
   <Card title="Use Fill from Vault" icon="vault" href="/auth/fill-from-vault">
-    collect end-user credentials and control navigation, form submission, and recovery in your own workflow.
+    Collect end-user credentials and sign in from your own workflow, then save the session to a profile.
   </Card>
   <Card title="Use Managed Auth" icon="key" href="/auth/managed-auth">
-    let KERNEL run the login flow and automatically attempt re-authentication.
+    Keep accounts signed in between unattended runs with health checks and automatic reauthentication.
   </Card>
 </CardGroup>
