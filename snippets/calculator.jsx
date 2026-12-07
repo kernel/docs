@@ -89,7 +89,7 @@ export const PricingCalculator = () => {
                 <div style={rowStyle}>
                     <label style={labelStyle}>Plan</label>
                     <select style={selectStyle} value={plan} onChange={(e) => handlePlanChange(e.target.value)}>
-                        <option value="free">Developer</option>
+                        <option value="free">Free</option>
                         <option value="hobbyist">Hobbyist</option>
                         <option value="startup">Start-Up</option>
                         <option value="enterprise">Enterprise</option>

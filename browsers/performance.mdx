@@ -5,10 +5,15 @@ title: "Performance"
 Kernel browsers [benchmark](https://www.kernel.sh/benchmarks) as the fastest, most performant browsers in the market.
 
 ### Kernel browser creation latency
+
+These figures measure server-side browser creation: the time Kernel takes to serve a `browsers.create()` call by assigning you a browser from its warm pool. They don't include the network round trip between your client and the API.
+
 | Benchmark | Latency | Last reported |
 |-----------|---------|---------------|
 | P50 | 30ms | April 24, 2026 |
 | P99 | 105ms | April 24, 2026 |
+
+What your client observes is larger, because it also pays for TLS, the request and response round trip, and your own connection to the returned CDP URL. On [browserbench](https://github.com/steel-dev/browserbench), a third-party benchmark that times that full end-to-end path from an external client, Kernel averages 794ms. Use the figures above to size Kernel's own contribution, and the end-to-end number to budget for a request from your application.
 
 ### Troubleshooting latency
 If you're experiencing slower-than-expected browser creation (or [browser pool acquisition](/browsers/pools)), review your configuration for the following:
