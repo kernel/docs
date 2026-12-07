@@ -1,0 +1,122 @@
+---
+title: "Intent"
+sidebarTitle: "Overview"
+description: "Tell Kernel what your agent is trying to do, and how it went"
+---
+
+A browser session shows what your agent did. Intent records what it was trying to accomplish and what happened along the way.
+
+You define a **task** for the goal up front, then submit typed **reports** against it: a restriction the agent ran into, the final outcome, or any other registered report type. Afterwards you can read a task's reports or aggregate them across tasks.
+
+<Info>
+Intent is a recent addition. If `tasks`, `reports`, or `reportTypes` aren't available, upgrade to the latest SDK (`@onkernel/sdk` for TypeScript, `kernel` for Python).
+</Info>
+
+## How it works
+
+<Steps>
+  <Step title="Define a task">
+    Create one task per goal, before or while your agent works on it. Retries share the task. Linking browsers is optional.
+  </Step>
+  <Step title="Find a report type (optional)">
+    An agent that doesn't know which report type fits can search the catalog in its own words. Coded automation that already knows the type can skip this step.
+  </Step>
+  <Step title="Submit reports">
+    Submit any registered report type with the task ID and data. Kernel validates the data against the type's schema.
+  </Step>
+  <Step title="Read and analyze">
+    Get a task, list its reports, or group and count report data across tasks.
+  </Step>
+</Steps>
+
+The flow depends on who's driving:
+
+- **Coded automation:** define a task, run, then submit a report type you already know.
+- **Agents:** define a task, optionally search for a report type, then run and report.
+
+Agents connected to the [Kernel MCP server](/reference/mcp-server) can follow the same flow with the `manage_tasks` tool.
+
+## Quickstart
+
+This example defines a task, links the browser the agent uses, and reports the outcome.
+
+<CodeGroup>
+```typescript Typescript/Javascript
+import Kernel from '@onkernel/sdk';
+
+const kernel = new Kernel();
+
+const kernelBrowser = await kernel.browsers.create();
+
+const task = await kernel.tasks.create({
+  description: 'Order two replacement water filters',
+  session_ids: [kernelBrowser.session_id],
+  target_website: 'shop.example.com',
+  metadata: { user_id: 'user_123', thread_id: 'thread_456' },
+});
+
+// ...run the agent...
+
+await kernel.reports.create({
+  task_id: task.id,
+  type: 'task.result',
+  data: {
+    result: 'succeeded',
+    evidence: 'Order confirmation page showed order number 48213',
+  },
+});
+```
+
+```python Python
+from kernel import Kernel
+
+kernel = Kernel()
+
+kernel_browser = kernel.browsers.create()
+
+task = kernel.tasks.create(
+    description="Order two replacement water filters",
+    session_ids=[kernel_browser.session_id],
+    target_website="shop.example.com",
+    metadata={"user_id": "user_123", "thread_id": "thread_456"},
+)
+
+# ...run the agent...
+
+kernel.reports.create(
+    task_id=task.id,
+    type="task.result",
+    data={
+        "result": "succeeded",
+        "evidence": "Order confirmation page showed order number 48213",
+    },
+)
+```
+</CodeGroup>
+
+## Key concepts
+
+- **Tasks** describe a goal. They're immutable apart from added browser links, and they don't carry a result of their own.
+- **Browser links** are optional and many-to-many: a task can use several browsers, and a browser can serve several tasks.
+- **Report types** are versioned JSON Schemas in a catalog that Kernel maintains, such as `task.result` and `bot_detection.observation`.
+- **Reports** are immutable, schema-validated records submitted against a task. A report never changes the task it belongs to.
+
+Reports record what your agent observed. Kernel doesn't independently verify a reported outcome.
+
+## Permissions
+
+Scoped API keys need `tasks:create`, `tasks:read`, or `tasks:write` depending on the call. See [Tasks and reports](/info/api-key-permissions#tasks-and-reports) for the full list.
+
+## Next steps
+
+<CardGroup cols={3}>
+  <Card title="Tasks" icon="bullseye" href="/intent/tasks">
+    Define a task and link the browsers it uses.
+  </Card>
+  <Card title="Reports" icon="flag" href="/intent/reports">
+    Find a report type and submit reports against a task.
+  </Card>
+  <Card title="Analyze reports" icon="chart-simple" href="/intent/analyze">
+    Group and count report data across tasks.
+  </Card>
+</CardGroup>

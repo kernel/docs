@@ -1,0 +1,181 @@
+---
+title: "Reports"
+description: "Submit typed, schema-validated reports against a task"
+---
+
+A report is a typed record your agent submits against a [task](/intent/tasks). Each report has a type, and Kernel validates its `data` against that type's JSON Schema. Reports are immutable, and a report never sets fields on its task.
+
+A task can have many reports of any type. Report an observation when it happens, and report the outcome once the agent stops working.
+
+## Find a report type
+
+Report types live in a catalog that Kernel maintains. If your code already knows the type it submits, skip this step.
+
+An agent that doesn't know which type fits can describe what it wants to report in its own words. Types come back ranked by how closely their meaning matches the `query`, most relevant first. They don't need to share any words with it. Without a `query`, types are listed by name.
+
+<CodeGroup>
+```typescript Typescript/Javascript
+for await (const reportType of kernel.reportTypes.list({
+  task_id: task.id,
+  query: 'Report a suspected bot-detection restriction',
+})) {
+  console.log(reportType.type, reportType.description);
+}
+
+// Retrieve a type for the JSON Schema of its data.
+const reportType = await kernel.reportTypes.retrieve('bot_detection.observation');
+console.log(reportType.schema);
+```
+
+```python Python
+for report_type in kernel.report_types.list(
+    task_id=task.id,
+    query="Report a suspected bot-detection restriction",
+):
+    print(report_type.type, report_type.description)
+
+# Retrieve a type for the JSON Schema of its data.
+report_type = kernel.report_types.retrieve("bot_detection.observation")
+print(report_type.schema)
+```
+</CodeGroup>
+
+Only the `query` text affects the ranking. The `task_id` records which task the agent is finding a type for.
+
+The schema's field descriptions and examples say what to send, so an agent can read it and build the report's `data` without knowing the type in advance.
+
+## Submit a report
+
+Submit any registered type with the task ID and data that matches the type's schema.
+
+### Report an observation
+
+Use `bot_detection.observation` when the agent runs into a restriction that looks like bot detection. It records one observation, not the task's outcome, so a task can have several.
+
+<CodeGroup>
+```typescript Typescript/Javascript
+await kernel.reports.create({
+  task_id: task.id,
+  type: 'bot_detection.observation',
+  // Optional: the browser the report was observed in.
+  session_id: kernelBrowser.session_id,
+  // Optional: defaults to the time the report is submitted.
+  occurred_at: '2026-11-10T14:01:00Z',
+  data: {
+    // "captcha" | "access_denied" | "rate_limited" | "other"
+    symptom: 'access_denied',
+    attempted_action: 'Proceed to checkout',
+    observation: "Checkout displayed 'Access denied'",
+  },
+});
+```
+
+```python Python
+kernel.reports.create(
+    task_id=task.id,
+    type="bot_detection.observation",
+    # Optional: the browser the report was observed in.
+    session_id=kernel_browser.session_id,
+    # Optional: defaults to the time the report is submitted.
+    occurred_at="2026-11-10T14:01:00Z",
+    data={
+        # "captcha" | "access_denied" | "rate_limited" | "other"
+        "symptom": "access_denied",
+        "attempted_action": "Proceed to checkout",
+        "observation": "Checkout displayed 'Access denied'",
+    },
+)
+```
+</CodeGroup>
+
+### Report the outcome
+
+Use `task.result` after the agent stops working on the task. Report `succeeded` only when the agent has evidence that the goal was met, and use `unknown` when the outcome can't be established.
+
+<CodeGroup>
+```typescript Typescript/Javascript
+await kernel.reports.create({
+  task_id: task.id,
+  type: 'task.result',
+  data: {
+    // "succeeded" | "failed" | "unknown"
+    result: 'succeeded',
+    evidence: 'Order confirmation page showed order number 48213',
+  },
+});
+```
+
+```python Python
+kernel.reports.create(
+    task_id=task.id,
+    type="task.result",
+    data={
+        # "succeeded" | "failed" | "unknown"
+        "result": "succeeded",
+        "evidence": "Order confirmation page showed order number 48213",
+    },
+)
+```
+</CodeGroup>
+
+### Validation and versions
+
+If `data` doesn't match the schema, the call returns `400` with one detail per invalid field, so an agent can correct the data and submit again.
+
+Report types are versioned, and a shipped version never changes. A report validates against the type's latest version unless you set `schema_version`, and the response returns the version it used. Pin `schema_version` when your code builds `data` by hand and you want a schema change to be an explicit upgrade.
+
+### Limits
+
+- A task can have at most 500 reports.
+- `data` can be at most 16 KB of JSON.
+- `occurred_at` can be at most 5 minutes in the future or 30 days in the past.
+
+The SDKs send an idempotency key with each submission and reuse it when they retry, so an automatic retry doesn't create a duplicate report. Calling `create` again yourself submits a new report.
+
+## Read reports
+
+List a task's reports in the order they were submitted, oldest first, or retrieve one by ID.
+
+<CodeGroup>
+```typescript Typescript/Javascript
+for await (const report of kernel.reports.list({
+  task_id: task.id,
+  // Optional type filter.
+  type: 'bot_detection.observation',
+})) {
+  console.log(report.occurred_at, report.data);
+}
+
+const report = await kernel.reports.retrieve(reportId);
+```
+
+```python Python
+for report in kernel.reports.list(
+    task_id=task.id,
+    # Optional type filter.
+    type="bot_detection.observation",
+):
+    print(report.occurred_at, report.data)
+
+report = kernel.reports.retrieve(report_id)
+```
+</CodeGroup>
+
+```json Response
+{
+  "id": "m3x0q9rk2tq4zj8v1h5dw7cn",
+  "task_id": "tz4a98xxat96iws9zmbrgj3a",
+  "session_id": "htzv5orfit78e1m2biiifpbv",
+  "type": "bot_detection.observation",
+  "schema_version": 1,
+  "occurred_at": "2026-11-10T14:01:00Z",
+  "created_at": "2026-11-10T14:01:03Z",
+  "data": {
+    "symptom": "access_denied",
+    "attempted_action": "Proceed to checkout",
+    "observation": "Checkout displayed 'Access denied'"
+  }
+}
+```
+
+To count or group reports across tasks, see [Analyze reports](/intent/analyze).
