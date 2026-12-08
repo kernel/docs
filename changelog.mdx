@@ -9,6 +9,13 @@ import { YouTubeVideo } from '/snippets/youtube-video.mdx';
 For API library updates, see the [Node SDK](https://github.com/onkernel/kernel-node-sdk/blob/main/CHANGELOG.md), [Python SDK](https://github.com/onkernel/kernel-python-sdk/blob/next/CHANGELOG.md), and [Go SDK](https://github.com/onkernel/kernel-go-sdk/blob/main/CHANGELOG.md) changelogs.
 </Note>
 
+<Update label="December 10" tags={["Product"]}>
+## Product updates
+
+- [Stealth browsers](/browsers/bot-detection/stealth) on a [custom proxy](/proxies/custom) with `protocol: http` now report the proxy's public IPv4 address to WebRTC. Before, WebRTC found no addresses at all on these browsers. Chromium only reports the address and doesn't open peer-to-peer connections with it, so the browser host's own IP address isn't exposed. Custom proxies with `protocol: https`, browsers without stealth, and browsers that set `WebRtcIPHandling` or `WebRtcIPHandlingUrl` in [`chrome_policy`](/browsers/chrome-policies) are unchanged.
+- To find that address, Chromium sends up to three small HTTPS requests through your proxy when a page gathers WebRTC candidates. They go to public IP lookup services: `api.ipify.org`, `checkip.amazonaws.com`, `ipv4.icanhazip.com`, `v4.ident.me`, `myip.wtf`, `wtfismyip.com`, `ipecho.net`, and `bufo.bot`. You'll see these requests in your proxy's logs. If your proxy or your [egress allowlist](/browsers/egress-allowlists) blocks these hosts, WebRTC reports no address, as it did before. Allow them if you want the new behavior.
+</Update>
+
 <Update label="October 16" tags={["Product", "Docs"]}>
 ## Product updates
 
