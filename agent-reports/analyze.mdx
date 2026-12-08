@@ -105,7 +105,7 @@ response = kernel.reports.query(
 | `type` | Report type to query. One type per query. |
 | `group_by` | One to three fields of the report data, such as `data.symptom`. Enums, numbers, booleans, and strings of at most 255 characters can be grouped by. |
 | `aggregate` | `count` counts reports. `count_distinct` with `field: "task_id"` counts distinct tasks. `sum` and `avg` aggregate a numeric data field. |
-| `occurred_after`, `occurred_before` | Required time range for when the reports occurred. At most 30 days apart. |
+| `occurred_after`, `occurred_before` | Required time range for when the reports occurred. At most 30 days apart. The range can start at any point in the past. |
 | `filters` | Exact matches on fields of the report data, such as `{"data.symptom": "captcha"}`. Reports without the field don't match. |
 | `task_filter` | Only include reports whose task matches: `metadata`, `started_after`, `started_before`, and `browser_ids`. |
 | `schema_version` | Schema version to query. Defaults to the type's latest version. Only reports submitted with that version are included. |
@@ -113,7 +113,8 @@ response = kernel.reports.query(
 
 ## Reading the results
 
-- **Results lag by about 75 minutes.** Queries run on exported analytics data, so recently submitted reports might not be included yet. To read a task's reports right away, [list them](/intent/reports#read-reports).
+- **Results lag by about 75 minutes.** Queries run on exported analytics data, so recently submitted reports might not be included yet. To read a task's reports right away, [list them](/agent-reports/reports#read-reports).
+- **One query covers at most 30 days.** Reports don't expire, so to look further back, run one query per window.
 - **Tasks without a matching report don't appear.** A task with no `task.result` report isn't counted as failed or unknown; it's absent.
 - **Groups can overlap with `count_distinct`.** A task that reported both `failed` and `succeeded` is counted in both groups. Queries don't pick a task's latest report for you.
 - **Missing fields group under `null`.** A report without a `group_by` field is grouped under `null`. A report without a `filters` field doesn't match, and `sum` and `avg` leave it out.

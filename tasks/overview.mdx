@@ -1,9 +1,9 @@
 ---
 title: "Tasks"
-description: "Define the goal your agent is working toward"
+description: "Describe the goal your agent is working toward"
 ---
 
-A task is a goal your agent works toward. Reports are submitted against it, and browsers can be linked to it.
+A task records a goal your agent works toward: what it's trying to accomplish, on which site, and for whom. Tasks stand on their own: you define one and link the browsers that serve it. Features that need to know the goal reference the task by its ID.
 
 Create one task per goal. If the agent retries, switches browsers, or runs several browsers in parallel for the same goal, keep using the same task. Start a new task when the goal changes.
 
@@ -59,7 +59,7 @@ print(task.id)
 | `target_website` | Hostname of the website the task targets. |
 | `metadata` | String key-value pairs for grouping and filtering, such as a user or thread ID. At most 20 keys. |
 
-Set `metadata` to the IDs you'll want to slice by later. [Report queries](/intent/analyze) can filter on it.
+Use `metadata` to tie a task back to your own records, such as a user, thread, or run ID.
 
 <Note>
   Don't put passwords, payment details, or other secrets in a task description or metadata. Use [vaults](/vaults/overview) and [managed auth](/auth/overview) to give a browser access without exposing credentials.
@@ -86,13 +86,11 @@ kernel.tasks.link_browsers(
 ```
 </CodeGroup>
 
-Submitting a report with a `session_id` also links that browser to the task.
-
 A link says the browser was used for the task. It doesn't attribute everything that browser did to the task, and the same browser can be linked to more than one task.
 
 ## Read tasks
 
-Retrieve a task to see its fields and linked browsers. A task has no result field: outcomes live in [reports](/intent/reports).
+Retrieve a task to see its fields and linked browsers. Outcomes are recorded as [reports](/agent-reports/reports).
 
 <CodeGroup>
 ```typescript Typescript/Javascript
@@ -128,4 +126,14 @@ for task in kernel.tasks.list(session_id=kernel_browser.session_id):
 }
 ```
 
-Tasks are immutable apart from added browser links. To change the goal, define a new task.
+The `description` is immutable. To change the goal, define a new task.
+
+Tasks don't expire, and they can't be deleted through the API.
+
+## What uses tasks
+
+<CardGroup cols={2}>
+  <Card title="Agent reports" icon="flag" href="/agent-reports/overview">
+    Submit typed reports against a task, such as its outcome or a bot-detection observation, and aggregate them by task metadata.
+  </Card>
+</CardGroup>

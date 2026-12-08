@@ -3,7 +3,9 @@ title: "Reports"
 description: "Submit typed, schema-validated reports against a task"
 ---
 
-A report is a typed record your agent submits against a [task](/intent/tasks). Each report has a type, and Kernel validates its `data` against that type's JSON Schema. Reports are immutable, and a report never sets fields on its task.
+A report is a typed record your agent submits against a [task](/tasks/overview). Each report has a type, and Kernel validates its `data` against that type's JSON Schema. Reports are immutable, and a report never sets fields on its task.
+
+You need a task before you can report. See [Tasks](/tasks/overview) to define one.
 
 A task can have many reports of any type. Report an observation when it happens, and report the outcome once the agent stops working.
 
@@ -53,6 +55,8 @@ You can request new types of reports. [Contact support](/info/support) with what
 ### Report an observation
 
 Use `bot_detection.observation` when the agent runs into a restriction that looks like bot detection. It records one observation, not the task's outcome, so a task can have several.
+
+Set `session_id` to the browser the agent saw it in. If that browser isn't linked to the task yet, submitting the report links it.
 
 <CodeGroup>
 ```typescript Typescript/Javascript
@@ -180,4 +184,10 @@ report = kernel.reports.retrieve(report_id)
 }
 ```
 
-To count or group reports across tasks, see [Analyze reports](/intent/analyze).
+To count or group reports across tasks, see [Analyze reports](/agent-reports/analyze).
+
+## Retention and deletion
+
+Kernel doesn't expire reports. You can list a task's reports, or [query](/agent-reports/analyze) any 30-day window, however old they are.
+
+Reports are immutable, so there's no endpoint to edit or delete one. To correct a report, submit another against the same task. If you need a report removed, for example because it contains data you didn't mean to send, [contact support](/info/support).
