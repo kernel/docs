@@ -29,22 +29,24 @@ Start with Fill from Vault. Add Managed Auth when an unattended, repeated workfl
 
 | | Fill from Vault | Managed Auth |
 | --- | --- | --- |
-| **Best for** | Agents working on behalf of a user who's present, and logins that appear mid-task | Scheduled or unattended jobs that run repeatedly against the same accounts |
+| **Best for** | Agents working on behalf of a user, and logins that appear mid-task | Scheduled or unattended jobs that run repeatedly against the same accounts |
 | **Who signs in** | Your agent, in its current browser session | KERNEL, in a separate browser session, before your run starts |
 | **Between runs** | Your workflow can save the session to a profile, and signs in again when the site asks | KERNEL runs health checks and attempts automatic reauthentication for eligible flows |
-| **When a user is needed** | Your agent asks the user during the task | Your application brings the user back to complete a new login |
+| **When a user is needed** | Only for steps your agent can't complete itself, such as an SMS code or a push approval. `fill` generates TOTP codes from a stored secret | Your application brings the user back to complete a new login |
 | **Credential collection** | KERNEL-hosted collection, your trusted backend, or 1Password brokered approval | Hosted UI, React component, programmatic flow, or a pre-stored credential |
 
 ## Common use cases
 
 ### Use Fill from Vault
 
-- An AI assistant does work on behalf of an end user who's available to respond.
+- An AI assistant does work on behalf of an end user.
 - A login or authentication prompt can appear in the middle of a longer workflow, in the same browser session.
 - Your product needs to control when and how it asks for credentials.
 - Your job can sign in at the start of each run, then save the session to a profile for the next one.
 
 For example, an assistant that books travel for a user signs in to the airline's site when the login page appears, using a credential the user stored once.
+
+Fill from Vault doesn't need the credential owner present. Your agent can sign in on its own as long as the vault item and your agent have everything the login asks for, including TOTP codes, which `fill` generates from a stored secret. The user only needs to step in for steps your agent can't complete itself, such as an SMS code or a push approval.
 
 ### Use Managed Auth
 
@@ -64,7 +66,7 @@ KERNEL doesn't return stored sensitive fields in API responses or add them to mo
 
 ## Reuse authenticated state
 
-[Profiles](/browsers/profiles) persist cookies and local storage between browser sessions, so either approach can start a later run signed in. A workflow using Fill from Vault saves the browser to a profile after it signs in. Managed Auth saves successful logins to a profile automatically.
+[Profiles](/browsers/profiles) persist cookies and local storage between browser sessions, so either approach can start a later run signed in. A workflow using Fill from Vault saves the browser to a profile after it signs in. Save the profile right after login, rather than when the browser is deleted at the end of the run, so a crash later in the run doesn't lose the signed-in session. See [save a running browser to a profile](/browsers/profiles/save-and-reuse#save-a-running-browser-to-a-profile). Managed Auth saves successful logins to a profile automatically.
 
 ## Next steps
 
