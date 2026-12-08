@@ -1,0 +1,125 @@
+---
+title: "Analyze Reports"
+description: "Group and count report data across tasks"
+---
+
+A report query aggregates reports of one type across the tasks in your project. You choose which fields of the report data to group by and what to compute for each group. The same query works for every report type, because the fields come from the type's schema.
+
+Use it to answer questions like "how many tasks in this thread succeeded?" or "which restrictions did my agents hit this week?".
+
+## Count tasks by outcome
+
+This query groups `task.result` reports by their `result` field and counts the distinct tasks in each group, for the tasks tagged with one thread.
+
+<CodeGroup>
+```typescript Typescript/Javascript
+import Kernel from '@onkernel/sdk';
+
+const kernel = new Kernel();
+
+const { groups } = await kernel.reports.query({
+  type: 'task.result',
+  task_filter: {
+    metadata: { thread_id: 'thread_456' },
+  },
+  group_by: ['data.result'],
+  aggregate: { operation: 'count_distinct', field: 'task_id' },
+  occurred_after: '2026-11-01T00:00:00Z',
+  occurred_before: '2026-12-01T00:00:00Z',
+});
+```
+
+```python Python
+from kernel import Kernel
+
+kernel = Kernel()
+
+response = kernel.reports.query(
+    type="task.result",
+    task_filter={
+        "metadata": {"thread_id": "thread_456"},
+    },
+    group_by=["data.result"],
+    aggregate={"operation": "count_distinct", "field": "task_id"},
+    occurred_after="2026-11-01T00:00:00Z",
+    occurred_before="2026-12-01T00:00:00Z",
+)
+```
+</CodeGroup>
+
+```json Response
+{
+  "groups": [
+    { "key": { "data.result": "succeeded" }, "value": 70 },
+    { "key": { "data.result": "failed" }, "value": 20 },
+    { "key": { "data.result": "unknown" }, "value": 5 }
+  ]
+}
+```
+
+## Count observations by symptom
+
+This query counts `bot_detection.observation` reports by symptom, for the tasks tagged with one user.
+
+<CodeGroup>
+```typescript Typescript/Javascript
+const { groups } = await kernel.reports.query({
+  type: 'bot_detection.observation',
+  task_filter: {
+    metadata: { user_id: 'user_123' },
+  },
+  group_by: ['data.symptom'],
+  aggregate: { operation: 'count' },
+  occurred_after: '2026-11-24T00:00:00Z',
+  occurred_before: '2026-12-01T00:00:00Z',
+});
+```
+
+```python Python
+response = kernel.reports.query(
+    type="bot_detection.observation",
+    task_filter={
+        "metadata": {"user_id": "user_123"},
+    },
+    group_by=["data.symptom"],
+    aggregate={"operation": "count"},
+    occurred_after="2026-11-24T00:00:00Z",
+    occurred_before="2026-12-01T00:00:00Z",
+)
+```
+</CodeGroup>
+
+```json Response
+{
+  "groups": [
+    { "key": { "data.symptom": "captcha" }, "value": 7 },
+    { "key": { "data.symptom": "access_denied" }, "value": 5 }
+  ]
+}
+```
+
+## Query options
+
+| Field | Description |
+| --- | --- |
+| `type` | Report type to query. One type per query. |
+| `group_by` | One to three fields of the report data, such as `data.symptom`. Enums, numbers, booleans, and strings of at most 255 characters can be grouped by. |
+| `aggregate` | `count` counts reports. `count_distinct` with `field: "task_id"` counts distinct tasks. `sum` and `avg` aggregate a numeric data field. |
+| `occurred_after`, `occurred_before` | Required time range for when the reports occurred. At most 30 days apart. The range can start at any point in the past. |
+| `filters` | Exact matches on fields of the report data, such as `{"data.symptom": "captcha"}`. Reports without the field don't match. |
+| `task_filter` | Only include reports whose task matches: `metadata`, `started_after`, `started_before`, and `browser_ids`. |
+| `schema_version` | Schema version to query. Defaults to the type's latest version. Only reports submitted with that version are included. |
+| `limit` | Maximum number of groups to return, largest value first. Defaults to 100, at most 1,000. |
+
+## Reading the results
+
+- **Results lag by about 75 minutes.** Queries run on exported analytics data, so recently submitted reports might not be included yet. To read a task's reports right away, [list them](/agent-reports/reports#read-reports).
+- **One query covers at most 30 days.** Reports don't expire, so to look further back, run one query per window.
+- **Tasks without a matching report don't appear.** A task with no `task.result` report isn't counted as failed or unknown; it's absent.
+- **Groups can overlap with `count_distinct`.** A task that reported both `failed` and `succeeded` is counted in both groups. Queries don't pick a task's latest report for you.
+- **Missing fields group under `null`.** A report without a `group_by` field is grouped under `null`. A report without a `filters` field doesn't match, and `sum` and `avg` leave it out.
+- **Results are reported outcomes.** They reflect what your agents submitted, not outcomes that Kernel verified independently.
+
+A query that runs for more than 10 seconds returns `422` with code `query_timeout`. Narrow the time range or add filters, then try again.
+
+With a scoped API key, report queries need `tasks:read` on the whole project.
