@@ -188,10 +188,10 @@ removal isn't proof that a payment didn't happen. reconcile any purchase with th
 
 1. attach the vault when you [create the browser](/vaults/overview#scope-and-attachment).
 2. create a `card` item for the purchase, referencing the wallet and the merchant, amount, and currency, and set `spec.payment_method_id` to the `id` of the card that pays. visa cards also require `merchant_country`, the merchant's two-letter country code. the purchase is bound to that card; see [choose a card for a purchase](#choose-a-card-for-a-purchase).
-3. invoke the advertised `authorize` operation and complete any returned user action. keep action urls in your trusted user interface, outside the agent's context.
-4. when `fill` appears in `available_operations`, [fill the checkout](/vaults/fill), submit once, and verify the merchant's order record. a completed fill isn't proof of payment.
+3. invoke the advertised `authorize` operation with `browser_id` (no `page_url`) to name the attached browser that will pay, and complete any returned user action. keep action urls in your trusted user interface, outside the agent's context.
+4. wait until `fill` appears in `available_operations` **before** opening the payment step (or hard-reload/re-enter the payment step with browser cache bypassed if it was already open), then [fill the checkout](/vaults/fill), submit once, and verify the merchant's order record. a completed fill isn't proof of payment.
 
-the examples create and authorize a card for 23.06 usd. `authorize` takes no browser or page parameters when paying with the user's own card.
+the examples create and authorize a card for 23.06 usd. `browser_id` is optional on `authorize`, and `page_url` isn't accepted. passing `browser_id` lets KERNEL route alias-mode cards (where the cardholder enters a fresh CVC) through the card vault's proxy as soon as the card is ready, instead of waiting until the first `fill`. on merchants whose card form encrypts card details in the browser, the proxy must intercept the payment widget script and public key when the form loads — so authorize and wait for `fill` before opening the payment step, or reload it with cache bypassed once `fill` is advertised.
 
 <CodeGroup>
 
@@ -214,12 +214,14 @@ let card = await kernel.vaults.items.upsert("notebook-order", {
 const authorized = await kernel.vaults.items.performOperation(card.key, {
   id_or_name: vault.id,
   type: "authorize",
+  browser_id: browser.session_id,
 });
 if (authorized.type !== "card") {
   throw new Error("unexpected operation response");
 }
 card = authorized;
-// visa: show card.action.url (spend_approval) to the cardholder, then wait for ready
+// visa or alias-mode card: show card.action.url (spend_approval) to the cardholder,
+// then wait until ready and fill is advertised before opening or reloading the payment step
 card = await kernel.vaults.items.retrieve(card.key, {
   id_or_name: vault.id,
   wait: 60,
@@ -247,8 +249,10 @@ card = kernel.vaults.items.perform_operation(
     card.key,
     id_or_name=vault.id,
     type="authorize",
+    browser_id=browser.session_id,
 )
-# visa: show card.action.url (spend_approval) to the cardholder, then wait for ready
+# visa or alias-mode card: show card.action.url (spend_approval) to the cardholder,
+# then wait until ready and fill is advertised before opening or reloading the payment step
 card = kernel.vaults.items.retrieve(card.key, id_or_name=vault.id, wait=60)
 ```
 
@@ -264,7 +268,9 @@ kernel vaults cards create user-12345 notebook-order \
     "merchant_url": "https://shop.example.com/checkout",
     "merchant_country": "US"
   }'
-kernel vaults items invoke user-12345 notebook-order authorize --open
+kernel vaults items invoke user-12345 notebook-order authorize \
+  --browser-id brr_01j9example \
+  --open
 kernel vaults items get user-12345 notebook-order --wait 60 -o json
 ```
 
