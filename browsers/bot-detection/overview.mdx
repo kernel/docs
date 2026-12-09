@@ -1,7 +1,7 @@
 ---
 title: "Bot detection"
 sidebarTitle: "Overview"
-description: "Help your browser agents access websites with anti-detection defaults, CAPTCHA solving, proxies, and opt-in Web Bot Auth (WBA)."
+description: "Help your browser agents access websites with anti-detection defaults, challenge handling, proxies, and opt-in Web Bot Auth (WBA)."
 ---
 
 Automating the web as a browser agent is hard.
@@ -29,8 +29,8 @@ These systems are heuristic and probabilistic — small mismatches can still tri
 ### Anti-detection defaults
 Every Kernel browser launches with anti-detection chrome configuration applied. No setup required.
 
-### [CAPTCHA solving and proxies](/browsers/bot-detection/stealth)
-On top of the defaults, you can add an automatic CAPTCHA solver and Kernel's default ISP proxy. Configure them independently so you can use your own proxy or CAPTCHA tooling.
+### [Challenge handling and proxies](/browsers/bot-detection/stealth)
+On top of the defaults, you can add challenge handling and Kernel's managed ISP proxy. Configure them independently so you can use your own proxy or challenge tooling.
 
 ### [Web Bot Auth (WBA)](/browsers/bot-detection/web-bot-auth)
 WBA lets your agent sign requests with a verifiable identity. Participating websites that recognize and allow that identity can reduce bot challenges and interruptions in your workflows.
@@ -61,7 +61,7 @@ Emulates native keyboard and mouse input directly at the OS level and includes h
 Many detection systems fingerprint canvas and WebGL rendering output and cross-check it against the claimed GPU. Software-rendered browsers produce pixel hashes that don't match any real consumer GPU, which is a strong bot signal on sites with rendering-based fingerprinting. GPU-enabled Kernel browsers render through real hardware, producing output consistent with a normal user's device.
 
 ### [macOS browsers](/browsers/macos)
-Some sites still challenge Linux browsers even with stealth mode, GPU acceleration, or an emulated [macOS fingerprint](/browsers/bot-detection/fingerprints). Setting `platform: { os: "macos" }` (closed beta) runs the browser on a real Apple silicon Mac with built-in GPU acceleration—passing 96% of the hardest sites on Kernel's access benchmarks out of the box.
+Some sites still challenge Linux browsers even with challenge handling, GPU acceleration, or an emulated [macOS fingerprint](/browsers/bot-detection/fingerprints). Setting `platform: { os: "macos" }` (closed beta) runs the browser on a real Apple silicon Mac with built-in GPU acceleration—passing 96% of the hardest sites on Kernel's access benchmarks out of the box.
 
 ## Getting started
 
@@ -100,7 +100,7 @@ IP address is one of the strongest signals bot detection systems use. Kernel off
 
 [ISP proxies](/proxies/isp) route traffic through data centers using IP addresses assigned by real internet service providers. Every session attached to the proxy exits through the same static IP — making them ideal for login flows and session-based workflows.
 
-Kernel's [default proxy](/browsers/bot-detection/stealth) uses ISP proxies from a shared pool that are hosted in data centers but announced on residential ISP networks, so they tend to appear residential by ASN to most of the internet. This matters for IP-reputation-based detection systems: a static IP on a residential ASN looks like a normal ISP customer, which generally achieves better pass rates than rotating residential IPs.
+Kernel's [managed proxy](/browsers/bot-detection/stealth) uses ISP proxies from a shared pool that are hosted in data centers but announced on residential ISP networks, so they tend to appear residential by ASN to most of the internet. This matters for IP-reputation-based detection systems: a static IP on a residential ASN looks like a normal ISP customer, which generally achieves better pass rates than rotating residential IPs.
 
 ### Residential proxies
 
@@ -110,4 +110,4 @@ Some IP-reputation-based detection systems (such as reCAPTCHA) can detect rotati
 
 ### Which to use
 
-Start with ISP — it's Kernel's default proxy for good reason. Consider residential if you need fine-grained geo-targeting or your specific target site doesn't rely on IP reputation as its primary detection signal.
+Start with ISP — it's what Kernel's managed proxy uses, for good reason. Consider residential if you need fine-grained geo-targeting or your specific target site doesn't rely on IP reputation as its primary detection signal.

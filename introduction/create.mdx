@@ -59,8 +59,8 @@ func main() {
 ```bash CLI
 kernel browsers create
 
-# or with a starting URL, CAPTCHA solving, and Kernel's default proxy
-kernel browsers create --captcha-solver --proxy-mode default --start-url https://example.com
+# or with a starting URL, challenge handling, and Kernel's managed proxy
+kernel browsers create --challenge-handling --proxy-mode auto --start-url https://example.com
 ```
 </CodeGroup>
 
@@ -77,7 +77,7 @@ Most of what you'll tune at creation time falls into four buckets:
     Headful (default) supports live view, replays, and holds up better against bot detection, and takes 8 GB or 16 GB of memory. Headless is lighter, from 1 GB up to 4 GB, which suits high-volume work.
   </Card>
   <Card title="Anti-detection and proxies" href="/browsers/bot-detection/overview">
-    Enable automatic CAPTCHA solving and route through residential or ISP proxies when you're hitting sites with bot detection.
+    Enable challenge handling and route through residential or ISP proxies when you're hitting sites with bot detection.
   </Card>
   <Card title="GPU acceleration" href="/browsers/gpu-acceleration">
     Required for WebGL, video, and canvas-heavy workloads. Trades off standby support.
@@ -99,8 +99,8 @@ Once you're running the same task repeatedly — or more than a handful at a tim
 await kernel.browserPools.create({
   name: 'checkout-pool',
   size: 20,
-  captcha_solver: { enabled: true },
-  proxy: { mode: 'default' },
+  challenge_handling: { enabled: true },
+  proxy: { mode: 'auto' },
 });
 
 // Then, wherever your automation runs
@@ -112,8 +112,8 @@ const kernelBrowser = await kernel.browserPools.acquire('checkout-pool', {});
 kernel.browser_pools.create(
     name="checkout-pool",
     size=20,
-    captcha_solver={"enabled": True},
-    proxy={"mode": "default"},
+    challenge_handling={"enabled": True},
+    proxy={"mode": "auto"},
 )
 
 # Then, wherever your automation runs
@@ -123,10 +123,10 @@ kernel_browser = kernel.browser_pools.acquire("checkout-pool")
 ```go Go
 // Create the pool once, at deploy time or on startup
 if _, err := client.BrowserPools.New(ctx, kernel.BrowserPoolNewParams{
-	Name:          kernel.String("checkout-pool"),
-	Size:          20,
-	CaptchaSolver: kernel.BrowserCaptchaSolverParam{Enabled: true},
-	Proxy:         kernel.BrowserProxyConfigParam{Mode: kernel.BrowserProxyModeDefault},
+	Name:              kernel.String("checkout-pool"),
+	Size:              20,
+	ChallengeHandling: kernel.BrowserChallengeHandlingParam{Enabled: true},
+	Proxy:             kernel.BrowserProxyConfigParam{Mode: kernel.BrowserProxyModeAuto},
 }); err != nil {
 	panic(err)
 }
@@ -139,7 +139,7 @@ if err != nil {
 ```
 
 ```bash CLI
-kernel browser-pools create checkout-pool --size 20 --captcha-solver
+kernel browser-pools create checkout-pool --size 20 --challenge-handling
 kernel browser-pools acquire checkout-pool
 ```
 </CodeGroup>

@@ -1,15 +1,15 @@
 ---
-title: "CAPTCHA Solving and Proxies"
+title: "Challenge Handling and Proxies"
 ---
 
 All Kernel browsers ship with anti-detection optimizations by default — you don't need any configuration for this baseline.
 
 You can add two managed services on top:
 
-1. **Default proxy** — traffic routes through an ISP proxy from a shared Kernel pool, providing a stable exit IP for the session.
-2. **Automatic CAPTCHA solver** — solves hCaptcha, [reCAPTCHAs](https://www.google.com/recaptcha/api2/demo), Cloudflare challenges, and similar tests automatically.
+1. **Managed proxy** — traffic routes through an ISP proxy from a shared Kernel pool, providing a stable exit IP for the session.
+2. **Challenge handling** — solves hCaptcha, [reCAPTCHAs](https://www.google.com/recaptcha/api2/demo), Cloudflare challenges, and similar tests automatically.
 
-Configure these services separately with `captcha_solver` and `proxy`. You can [bring your own](#bring-your-own-proxy-or-captcha-solver) networking or CAPTCHA tooling where it makes sense.
+Configure these services separately with `challenge_handling` and `proxy`. You can [bring your own](#bring-your-own-proxy-or-challenge-tooling) networking or challenge tooling where it makes sense.
 
 <Info>
 [Web Bot Auth (WBA)](/browsers/bot-detection/web-bot-auth) adds a verifiable signing identity that participating sites can recognize and allow. KERNEL's WBA token is a separate opt-in feature, enabled selectively on request for Startup Plan and Enterprise Plan customers. Enabling these services alone doesn't opt you in. [Request WBA access](/browsers/bot-detection/web-bot-auth#request-wba-access).
@@ -17,9 +17,9 @@ Configure these services separately with `captcha_solver` and `proxy`. You can [
 
 ### IP Rotation Behavior
 
-Kernel's default proxy provides a **static exit IP for the session** — all connections within the session exit through the same IP address. A new session may exit through a different IP from the shared pool. If you need the same IP across sessions, [create an ISP proxy](/proxies/isp) and select it with `proxy.id` or `proxy.name`. If you override the default with a [residential proxy](/proxies/residential), exit IPs may change between connections. See [Residential routing and IP behavior](/proxies/residential#routing-and-ip-behavior) for details.
+Kernel's managed proxy provides a **static exit IP for the session** — all connections within the session exit through the same IP address. A new session may exit through a different IP from the shared pool. If you need the same IP across sessions, [create an ISP proxy](/proxies/isp) and select it with `proxy.id` or `proxy.name`. If you use a [residential proxy] instead(/proxies/residential), exit IPs may change between connections. See [Residential routing and IP behavior](/proxies/residential#routing-and-ip-behavior) for details.
 
-To use both managed services, enable the CAPTCHA solver and select the default proxy:
+To use both managed services, enable challenge handling and set `proxy.mode` to `auto`:
 
 <CodeGroup>
 ```typescript Typescript/Javascript
@@ -28,8 +28,8 @@ import Kernel from '@onkernel/sdk';
 const kernel = new Kernel();
 
 const kernelBrowser = await kernel.browsers.create({
-  captcha_solver: { enabled: true },
-  proxy: { mode: 'default' },
+  challenge_handling: { enabled: true },
+  proxy: { mode: 'auto' },
 });
 ```
 
@@ -39,8 +39,8 @@ from kernel import Kernel
 kernel = Kernel()
 
 kernel_browser = kernel.browsers.create(
-    captcha_solver={"enabled": True},
-    proxy={"mode": "default"},
+    challenge_handling={"enabled": True},
+    proxy={"mode": "auto"},
 )
 ```
 
@@ -58,11 +58,11 @@ func main() {
 	client := kernel.NewClient()
 
 	kernelBrowser, err := client.Browsers.New(ctx, kernel.BrowserNewParams{
-		CaptchaSolver: kernel.BrowserCaptchaSolverParam{
+		ChallengeHandling: kernel.BrowserChallengeHandlingParam{
 			Enabled: true,
 		},
 		Proxy: kernel.BrowserProxyConfigParam{
-			Mode: kernel.BrowserProxyModeDefault,
+			Mode: kernel.BrowserProxyModeAuto,
 		},
 	})
 	if err != nil {
@@ -73,51 +73,53 @@ func main() {
 ```
 </CodeGroup>
 
-## Bring your own proxy or CAPTCHA solver
+## Bring your own proxy or challenge tooling
 
-Anti-detection is the platform default, so you can freely mix in your own networking or CAPTCHA tooling. Common patterns:
+Anti-detection is the platform default, so you can freely mix in your own networking or challenge tooling. Common patterns:
 
-- **Default proxy and CAPTCHA solver** — set `captcha_solver.enabled` to `true` and `proxy.mode` to `default`.
-- **BYO proxy, keep CAPTCHA solver** — enable `captcha_solver` and select your [proxy](/proxies/overview) by `proxy.id` or `proxy.name`.
-- **BYO proxy, no CAPTCHA solver** — select your proxy and omit `captcha_solver`, which is disabled by default.
-- **Managed proxy, no CAPTCHA solver** — select a Kernel-managed proxy and omit `captcha_solver`.
-- **Direct egress, keep CAPTCHA solver** — enable `captcha_solver` and set `proxy.mode` to `direct`.
+- **Managed proxy and challenge handling** — set `challenge_handling.enabled` to `true` and `proxy.mode` to `auto`.
+- **BYO proxy, keep challenge handling** — enable `challenge_handling` and select your [proxy](/proxies/overview) by `proxy.id` or `proxy.name`.
+- **BYO proxy, no challenge handling** — select your proxy and omit `challenge_handling`, which is disabled by default.
+- **Managed proxy, no challenge handling** — select a Kernel-managed proxy and omit `challenge_handling`.
+- **Direct egress, keep challenge handling** — enable `challenge_handling` and set `proxy.mode` to `direct`.
 
 ### Defaults and precedence
 
-`captcha_solver` and `proxy` are independent. The same rules apply to browsers, browser pools, and managed auth connections.
+`challenge_handling` and `proxy` are independent. The same rules apply to browsers, browser pools, and managed auth connections.
 
-| You send | CAPTCHA solving | Egress |
+`proxy` takes exactly one of `mode`, `id`, or `name`. `mode` is `auto` (Kernel's managed proxy when challenge handling is on, direct egress otherwise) or `direct`.
+
+| You send | Challenge handling | Egress |
 |---|---|---|
 | Neither field | Off | Direct |
-| `captcha_solver: { enabled: true }` | On | Direct |
-| `captcha_solver: { enabled: true }`, `proxy: { mode: "default" }` | On | Kernel's default proxy |
-| `captcha_solver` with `proxy: { id }` or `proxy: { name }` | As set | That proxy |
+| `challenge_handling: { enabled: true }` | On | Direct |
+| `challenge_handling: { enabled: true }`, `proxy: { mode: "auto" }` | On | Kernel's managed proxy |
+| `challenge_handling` with `proxy: { id }` or `proxy: { name }` | As set | That proxy |
 
-Managed auth connections created without `captcha_solver` solve CAPTCHAs with Kernel's default proxy.
+Managed auth connections created without `challenge_handling` have challenge handling on and use Kernel's managed proxy.
 
-### CAPTCHA solving with your own proxy
+### Challenge handling with your own proxy
 
-To keep automatic CAPTCHA solving while using your own proxy instead of the managed ISP default, configure the two services independently:
+To keep challenge handling while using your own proxy instead of Kernel's managed ISP proxy, configure the two services independently:
 
 <CodeGroup>
 ```typescript Typescript/Javascript
 const kernelBrowser = await kernel.browsers.create({
-  captcha_solver: { enabled: true },
+  challenge_handling: { enabled: true },
   proxy: { id: myProxy.id },
 });
 ```
 
 ```python Python
 kernel_browser = kernel.browsers.create(
-    captcha_solver={"enabled": True},
+    challenge_handling={"enabled": True},
     proxy={"id": my_proxy.id},
 )
 ```
 
 ```go Go
 kernelBrowser, err := client.Browsers.New(ctx, kernel.BrowserNewParams{
-	CaptchaSolver: kernel.BrowserCaptchaSolverParam{
+	ChallengeHandling: kernel.BrowserChallengeHandlingParam{
 		Enabled: true,
 	},
 	Proxy: kernel.BrowserProxyConfigParam{
@@ -135,15 +137,15 @@ If you're looking for proxy-level configuration with Kernel browsers, see [Proxi
 
 ## CAPTCHA handling behavior
 
-Below are tips for working with Kernel's automatic CAPTCHA solver across different challenge types and automation frameworks.
+Below are tips for working with Kernel's challenge handling across different challenge types and automation frameworks.
 
 ### Anthropic computer use
 
-Anthropic Computer Use stops when it encounters a CAPTCHA. Use Kernel's auto-CAPTCHA solver by adding this to your prompt:
+Anthropic Computer Use stops when it encounters a CAPTCHA. Let challenge handling solve it by adding this to your prompt:
 
 `"If you see a CAPTCHA or similar test, just wait for it to get solved automatically by the browser."`
 
 ### Cloudflare challenge
 
-When encountering a Cloudflare challenge, our auto-CAPTCHA solver will attempt to handle it. Once the "Ready" message appears on the screen, continue with your intended browser actions (e.g., entering credentials and submitting a login attempt). 
+When encountering a Cloudflare challenge, challenge handling will attempt to solve it. Once the "Ready" message appears on the screen, continue with your intended browser actions (e.g., entering credentials and submitting a login attempt). 
 
