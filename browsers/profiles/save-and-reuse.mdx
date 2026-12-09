@@ -8,32 +8,23 @@ This guide creates a profile, writes browser state to it, and reuses the saved s
 
 ## 1. Create a profile
 
-Give the profile a meaningful `name` that is unique within your [project](/info/projects).
+Give the profile a meaningful `name` that's unique within your [project](/info/projects). If you've already created the profile, skip to the next step. Don't treat every `409` as a duplicate name: profile creation also returns `409 profile_storage_unavailable` if the new profile would use your organization's own storage bucket and that storage is paused.
 
 <CodeGroup>
 ```typescript TypeScript
-import Kernel, { ConflictError } from '@onkernel/sdk';
+import Kernel from '@onkernel/sdk';
 
 const kernel = new Kernel();
 
-try {
-  await kernel.profiles.create({ name: 'checkout-session' });
-} catch (err) {
-  if (!(err instanceof ConflictError)) {
-    throw err;
-  }
-}
+await kernel.profiles.create({ name: 'checkout-session' });
 ```
 
 ```python Python
-from kernel import Kernel, ConflictError
+from kernel import Kernel
 
 kernel = Kernel()
 
-try:
-    await kernel.profiles.create(name="checkout-session")
-except ConflictError:
-    pass
+kernel.profiles.create(name="checkout-session")
 ```
 
 ```go Go
@@ -41,8 +32,6 @@ package main
 
 import (
 	"context"
-	"errors"
-	"net/http"
 
 	"github.com/kernel/kernel-go-sdk"
 )
@@ -51,14 +40,9 @@ func main() {
 	ctx := context.Background()
 	client := kernel.NewClient()
 
-	_, err := client.Profiles.New(ctx, kernel.ProfileNewParams{
+	if _, err := client.Profiles.New(ctx, kernel.ProfileNewParams{
 		Name: kernel.String("checkout-session"),
-	})
-	if err != nil {
-		var apiErr *kernel.Error
-		if errors.As(err, &apiErr) && apiErr.StatusCode == http.StatusConflict {
-			return
-		}
+	}); err != nil {
 		panic(err)
 	}
 }
@@ -145,6 +129,8 @@ if err := client.Browsers.DeleteByID(ctx, browser.SessionID); err != nil {
 
 Create another browser with the same profile. Omit `save_changes` to keep the stored profile unchanged during this run.
 
+If the profile is in your organization's own storage bucket, loading it returns `409 profile_storage_unavailable` when that storage is paused or unreachable, or when the stored object lacks a profile archive header or exceeds 4 GiB.
+
 <CodeGroup>
 ```typescript TypeScript
 const nextBrowser = await kernel.browsers.create({
@@ -172,7 +158,9 @@ if err != nil {
 
 ## Save a running browser to a profile
 
-You can save a running browser's current state to a profile without deleting the browser. Send `POST /browsers/{id_or_name}/profiles` with either:
+You can save a running browser's current state to a Kernel-stored profile without deleting the browser. For a profile in your organization's own storage bucket, load it with `save_changes: true` and end the browser session to save changes instead.
+
+Send `POST /browsers/{id_or_name}/profiles` with either:
 
 - `id` to overwrite an existing profile, or
 - `name` to overwrite the profile with that name in the browser's project, or create it when it doesn't exist.
@@ -246,6 +234,8 @@ A successful save counts as activity: it restarts the browser's [inactivity time
 | `409` | `browser_lease_changed` | The [pooled](/browsers/pools) browser was released or acquired again after you made the request | Don't retry against this browser; save from a browser you currently hold |
 | `409` | `browser_not_active` | The browser is no longer running | Don't retry |
 | `400` | `pooled_session_not_leased` | The pooled browser isn't currently acquired | Acquire the browser before saving |
+| `400` | `unsupported_profile_storage` | The profile is or would be stored in your organization's own bucket | Load the profile with `save_changes: true` and save by ending the session |
+| `409` | `profile_storage_unavailable` | The new profile would use your organization's paused storage bucket | Resume that storage before creating the profile |
 | `404` | `not_found` | The browser, or the profile `id`, doesn't exist | Check the ID or name |
 
 A failed save never stores a partial or corrupt profile. When a `name` request created a new profile and the save was rejected with a `409`, that empty profile is removed so the name stays free.

@@ -110,10 +110,10 @@ obtain its access and refresh tokens. keep the client secret, pkce verifier, and
 tokens out of agent context, browser code, urls, and logs.
 
 create the wallet with the project-scoped `kernel` client and `vault` from
-[Before you start](#before-you-start). supply the access and refresh tokens from
-the same grant, with a currently valid access token. CLI users should restore
-their project-scoped `KERNEL_API_KEY` before running the wallet command and put
-the grant in this protected file:
+[Before you start](#before-you-start). for the default KERNEL-managed refresh,
+supply the access and refresh tokens from the same grant, with a currently valid
+access token. for the CLI, restore your project-scoped `KERNEL_API_KEY` before
+running the wallet command and put the grant in this protected file:
 
 ```json link-grant.json
 {
@@ -176,8 +176,15 @@ kernel vaults wallets create user-12345 link-wallet --provider link \
 </CodeGroup>
 
 a successful import returns a `connected` wallet without a `link_oauth` action.
-KERNEL takes over refresh-token rotation, so your backend must stop refreshing
-that grant. continue with [Select a payment method](#select-a-payment-method).
+by default, KERNEL takes over refresh-token rotation, so your backend must stop
+refreshing that grant. if your backend needs to keep rotating it, set
+`spec.authorization.token_refresh` to `customer` at creation and omit the
+refresh token. KERNEL won't refresh or revoke that grant. if link rejects the
+access token (`409 access_token_rejected`), send a fresh `access_token` with the
+wallet's `update_access_token` operation before retrying the rejected operation.
+use a token from the same grant.
+
+continue with [Select a payment method](#select-a-payment-method).
 
 ## Lifecycle
 
@@ -681,12 +688,13 @@ wallet and card items accept these `spec` fields. fields not listed here are rej
 
 | item | required fields | optional fields |
 | --- | --- | --- |
-| wallet | `provider: 'link'`, `authorization.method: 'oauth'`, `authorization.client` | write-only `authorization.tokens` is required only with a customer-managed client |
+| wallet | `provider: 'link'`, `authorization.method: 'oauth'`, `authorization.client` | with a customer-managed client, `authorization.tokens` is required and write-only; `authorization.token_refresh` is optional |
 | card | `provider`, `wallet`, `payment_method_id`, `amount`, `currency`, `merchant_name`, `merchant_url`, `context` | `line_items`, `totals`, `metadata` |
 
 the default link client is `{type: 'kernel_managed'}`. for your own client, set
 `authorization.client` to `{type: 'customer_managed', provider_config: {name: 'checkout-link'}}`
-and supply `authorization.tokens` with `access_token` and `refresh_token`.
+and supply a valid `authorization.tokens.access_token`. include a `refresh_token`
+when KERNEL manages refresh (the default). omit it when your backend manages refresh.
 
 `amount` uses minor currency units. link accepts 1–500000, and a virtual card allows at most 50000. link requires a three-letter `currency`, limits `merchant_name` to 255 characters, requires an absolute http or https `merchant_url`, and requires at least 100 characters in `context`. the card item's `expires_at` comes from link: the spend request's expiry, or the issued virtual card's validity. when link reports no expiry for a link pay token request, `fill` stays available for 30 minutes after authorization, including the time the user takes to approve.
 

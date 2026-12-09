@@ -13,7 +13,7 @@ Security and compliance are a shared responsibility between Kernel and the custo
 
 Kernel is responsible for protecting the infrastructure and platform that delivers browser sessions to customers. This includes:
 
-- **Unikernel Isolation** — Operating and securing the Unikraft-based unikernel virtual machines that provide hypervisor-level isolation for every browser session
+- **VM Isolation** — Operating and securing the virtual machines that isolate browser sessions at the hypervisor level, including Unikraft-based unikernels for Linux browsers
 - **Compute and Networking Infrastructure** — Securing the underlying servers, hypervisors, network fabric, and orchestration systems that run browser sessions
 - **Platform Software** — Maintaining and patching the Kernel platform, APIs, and control plane components
 - **Encryption** — Enforcing TLS 1.2+ for data in transit and AES-256 encryption for data at rest, with cloud provider key management and annual key rotation
@@ -55,7 +55,7 @@ An allowlist isn't full VM-level network isolation. Review its [limitations](/br
 
 ## Session Lifecycle and Data Responsibility
 
-Each Kernel browser session runs inside an ephemeral unikernel VM. When a session ends, the VM is destroyed along with all session data. Customers should be aware that:
+Each Kernel browser session runs inside an ephemeral VM. Kernel destroys the VM and its session data when the session ends. Keep these boundaries in mind:
 
 - **Session data is ephemeral** — Any data created within a browser session is destroyed when the session ends unless the customer explicitly exports or persists it
 - **Customer-provided credentials** — Any credentials or secrets injected into a browser session (e.g., login cookies, API keys) are the customer's responsibility to manage and rotate

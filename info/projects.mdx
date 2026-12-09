@@ -327,10 +327,12 @@ Concurrency limits control how many browsers can run at once. To control monthly
 | --- | --- | --- |
 | `GET` | `/org/limits` | Get the effective org concurrency limit, current usage, available capacity, and default per-project cap |
 | `PATCH` | `/org/limits` | Set the default per-project cap (send `0` to clear it) and return the updated limits and usage |
-| `GET` | `/org/projects/{id}/limits` | Get a single project's limit overrides |
-| `PATCH` | `/org/projects/{id}/limits` | Set a single project's limit overrides (send `0` to clear a cap) |
+| `GET` | `/org/projects/{id}/limits` | Get a project's limit overrides and current usage |
+| `PATCH` | `/org/projects/{id}/limits` | Set a project's limit overrides (send `0` to clear a cap) and return the updated limits and usage |
 
-The `GET` and `PATCH` responses include `concurrent_sessions_used` and `concurrent_sessions_available`. Usage includes active on-demand browser sessions and browser pool reservations. `concurrent_sessions_available` is the effective organization limit minus current usage, floored at zero. Both fields are `null` when current usage can't be read.
+For both resources, `concurrent_sessions_used` counts active on-demand browser sessions and browser pool reservations. For `/org/projects/{id}/limits`, compare the project's usage with its `max_concurrent_sessions` override or, if none is set, the organization's `default_project_max_concurrent_sessions`.
+
+`/org/limits` also returns `concurrent_sessions_available`: the effective organization limit minus current organization usage, floored at zero. In this response, both usage and available capacity are `null` if Kernel can't read current usage.
 
 <Info>
   `max_pooled_sessions` is deprecated. Pooled browsers now count toward `max_concurrent_sessions`, and requests that set `max_pooled_sessions` return a `400`.

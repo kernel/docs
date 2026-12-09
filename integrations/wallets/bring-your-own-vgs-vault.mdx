@@ -15,8 +15,8 @@ neither your application, KERNEL's api, the agent, nor the browser receives the 
 
 1. **register your service account once.** create a provider configuration with a VGS service account that can read aliases from your vault.
 2. **create a wallet.** the wallet binds that configuration and connects immediately. it holds no cards.
-3. **create a card for each purchase.** send the card's PAN alias, a freshly collected CVC alias, the expiry, and the last four digits.
-4. **authorize.** KERNEL reveals both aliases from your vault through its VGS proxy and stores KERNEL-vault aliases. the card becomes `ready` with no further cardholder approval.
+3. **create a card for each purchase.** for a full card, send the card's PAN alias, a freshly collected CVC alias, the expiry, and the last four digits. for a card already on file with the merchant, see the `cvc_only` option [below](#make-a-purchase).
+4. **authorize.** KERNEL reveals the supplied aliases from your vault through its VGS proxy and stores KERNEL-vault aliases. the card becomes `ready` with no further cardholder approval.
 5. **fill and submit.** `fill` types KERNEL's aliases into the checkout. when the browser submits, KERNEL's VGS proxy replaces them with the real card details on the way to the merchant.
 
 ## Before you start
@@ -137,7 +137,7 @@ the wallet's `state.status` is `connected` on creation. it has no enrollment act
 4. invoke `authorize` with `browser_id` (no `page_url`) to name the attached browser that will pay. KERNEL reveals the aliases, returns the card `ready` with no cardholder action, and routes that browser through the VGS proxy right away when the browser's egress chains through its proxy.
 5. wait until `fill` appears in `available_operations`, then open the payment step. if the form is already open, reload the page with the browser cache disabled before calling `fill` so merchants whose card form encrypts card details in the browser load through the VGS proxy. then [fill the checkout](/vaults/fill) before `expires_at`, submit once, and verify the merchant's order record. a completed fill isn't proof of payment.
 
-the examples create and authorize a card for 452.10 usd. `browser_id` is optional on `authorize`, and `page_url` isn't accepted; omitting `browser_id` routes the browser at the first `fill` instead, which is too late for payment widgets that encrypt card details in the browser.
+the examples create and authorize a full card for 452.10 usd. `browser_id` is optional on `authorize`, and `page_url` isn't accepted; omitting `browser_id` routes the browser at the first `fill` instead, which is too late for payment widgets that encrypt card details in the browser.
 
 <CodeGroup>
 
@@ -244,6 +244,8 @@ if (
 
 </CodeGroup>
 
+for a full card (`spec.card_mode` omitted or set to `full`), supply all of these fields:
+
 | `spec.card` field | description |
 | --- | --- |
 | `pan_alias` | a persistent alias of the card number in your vault |
@@ -253,7 +255,9 @@ if (
 
 `spec.card` is write-only. KERNEL stores it encrypted and never returns it in the item, its events, or logs. a repeated `PUT` with the same key must send the same `card`, and card updates return `409`; to change anything, delete the item and create a new one.
 
-once `ready`, the card supports `fill` on `merchant_url`'s origin until `expires_at`, five minutes after authorization by default. it then becomes `expired`, and you need a new card item with a freshly collected CVC. supported fill fields are `number`, `cvc`, `exp_month`, `exp_year`, and `expiration`; billing fields aren't available for VGS cards. the item's `masks.last4` shows the card's last four digits; the card brand isn't reported.
+once `ready`, the card supports `fill` on `merchant_url`'s origin until `expires_at`, five minutes after authorization by default. it then becomes `expired`, and you need a new card item with a freshly collected CVC. for a full card, supported fill fields are `number`, `cvc`, `exp_month`, `exp_year`, and `expiration`. `masks.last4` shows the card's last four digits. VGS cards don't support billing fields or report a card brand.
+
+if the merchant already has the card on file and asks only for the security code, set `spec.card_mode` to `cvc_only` and send only `cvc_alias` in `spec.card`. this mode fills only `cvc` and doesn't return `masks`. it doesn't narrow the browser's payment proxy routing.
 
 the recorded amount and merchant don't restrict the payment requests the browser sends. `expires_at` isn't a single-use guarantee.
 

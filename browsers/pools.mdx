@@ -27,8 +27,8 @@ Idle browsers in a pool aren't billed, but the pool's capacity counts against yo
 
 A few constraints to weigh before moving a workload onto a browser pool:
 
-- **No GPU browsers.** GPU-accelerated browsers are on-demand only. Use `browsers.create()` for WebGL, video, or canvas-heavy work.
-- **One fixed configuration per browser pool**, with `start_url` the only setting you can override per acquisition — see [Create a browser pool](#create-a-browser-pool).
+- **Linux browsers without GPU acceleration only.** Use `browsers.create()` if you need a [macOS browser](/browsers/macos) or [GPU acceleration](/browsers/gpu-acceleration).
+- **One baseline configuration per browser pool.** You can override settings such as `start_url` and `start_replay` when you acquire a browser.
 - **A profile set on the browser pool loads read-only**, and a browser pool holds one at a time — see [Per-user profiles with browser pools](#per-user-profiles-with-browser-pools) for how to persist state per user.
 - **Browser pool capacity counts against your [concurrency limit](/browsers/concurrency-and-limits#concurrency)** whether or not its browsers are acquired, though idle pooled browsers aren't billed.
 - **Plan-gated.** Browser pools are available on the Start-Up and Enterprise plans.
@@ -199,7 +199,9 @@ if err := client.BrowserPools.Release(ctx, "my-pool", kernel.BrowserPoolReleaseP
 
 ### Timeout behavior
 
-Browsers wait in the browser pool indefinitely until acquired — a browser pool's `timeout_seconds` only starts running once a browser is acquired. From there it behaves like a [regular browser timeout](/browsers/termination#automatic-deletion-via-timeout): if the browser sits idle, with no CDP or live view connection, for longer than the timeout, it's destroyed rather than returned to the pool, and the pool creates a replacement.
+Browsers wait in the pool indefinitely until you acquire them. For an acquired browser, `standby_idle_timeout_seconds` sets how long it waits without activity before it starts entering [standby](/browsers/standby). Set this value on the pool when you create or update it (10–300 seconds, default 10), or override it by updating an acquired browser. Releasing the browser resets its standby idle timer to the platform default until the next acquisition.
+
+Once an acquired browser enters standby, the pool's `timeout_seconds` starts the [deletion countdown](/browsers/termination#automatic-deletion-via-timeout). When it expires, Kernel deletes the browser and creates a replacement rather than returning that browser to the pool.
 
 As a best practice, release each browser when you're done with it — that returns it to the pool right away. The timeout is there as a backstop for browsers that never get released.
 
@@ -302,7 +304,9 @@ Browser pools shine at higher concurrency, but even a small one is worth it when
 
 Update the browser pool's configuration. By default, existing idle browsers keep their current configuration and only newly created browsers use the new one. Pass `discard_all_idle: true` to discard all idle browsers and rebuild them immediately with the new configuration.
 
-Egress allowlists are the exception: changing `network.allowed_hosts` automatically replaces idle browsers. Already acquired browsers keep their list until release, when Kernel restores the current pool baseline or replaces the browser. See [allowlists with browser pools](/browsers/egress-allowlists#use-allowlists-with-browser-pools) for examples.
+Egress allowlists are an exception: changing `network.allowed_hosts` automatically replaces idle browsers. Already acquired browsers keep their list until release, when Kernel restores the current pool baseline or replaces the browser. See [allowlists with browser pools](/browsers/egress-allowlists#use-allowlists-with-browser-pools) for examples.
+
+Updates to `standby_idle_timeout_seconds` and `start_replay` apply to future acquisitions, including browsers already waiting in the pool.
 
 Providing `network` replaces the whole object, not individual fields. Include every network setting you want to preserve; omit `network` to leave it unchanged, or send `network: {}` to clear it.
 
@@ -335,9 +339,9 @@ _ = updatedPool
 </CodeGroup>
 
 <Warning>
-Browsers that are acquired during an update are never touched, even with `discard_all_idle: true`. Their allowlist is restored to the current pool baseline on release, or the browser is replaced if that can't be done safely. For other configuration fields, an in-use browser keeps its original configuration, and if you release it with `reuse: true` (the default) it re-enters the pool still carrying those settings and keeps getting handed out that way.
+Browsers that are acquired during an update are never touched, even with `discard_all_idle: true`. Their allowlist is restored to the current pool baseline on release, or the browser is replaced if that can't be done safely. For settings that only apply when a browser is warmed, an in-use browser keeps its original configuration. If you release it with `reuse: true` (the default), it returns to the pool with those settings and keeps getting handed out that way.
 
-You have two ways to get an in-use browser onto the new configuration for those other fields:
+You have two ways to get an in-use browser onto the new configuration for those settings:
 
 - **Prevent it on release:** release with `reuse: false`. The browser is destroyed and rebuilt with the browser pool's current configuration instead of the old one returning to the pool.
 - **Clean it up after the fact:** `flush()` the pool, or run a later `update()` with `discard_all_idle: true`, once the in-use browsers have been released. Both destroy every idle browser and let the pool refill on the current configuration; neither touches a browser that's currently acquired, so both are safe to call under load.
