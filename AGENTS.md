@@ -18,6 +18,7 @@
 ## Automated SDK update PR
 - After each Node SDK release, `.github/workflows/update-docs.yml` in [kernel/kernel-node-sdk](https://github.com/kernel/kernel-node-sdk) opens or updates the `sdk-docs-update` PR ("Docs: Update for Node SDK X")
 - It only fixes existing guides and examples that a release made wrong. It doesn't write feature docs or edit `changelog.mdx`, `reference/cli*`, or `reference/mcp-server*`, and the API reference is generated from the published spec
+- `.docs/audited-node-sdk-version` records the last SDK release the updater audited. The bot PR updates it; don't edit it by hand
 - Before you fix a guide for an SDK change, check that PR. Push fixes to its branch as ordinary commits instead of opening a parallel PR
 - The updater rebases the branch onto `main` and keeps human commits. If a human commit conflicts with `main`, the updater stops until someone rebases the branch by hand
 
