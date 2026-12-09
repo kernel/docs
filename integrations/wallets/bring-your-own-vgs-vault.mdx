@@ -135,7 +135,7 @@ the wallet's `state.status` is `connected` on creation. it has no enrollment act
 2. collect a fresh CVC from the cardholder and store it as a volatile alias in your vault.
 3. create a `card` item with the wallet, the merchant, amount, and currency, and the card's aliases in `spec.card`.
 4. invoke `authorize` with `browser_id` (no `page_url`) to name the attached browser that will pay. KERNEL reveals the aliases, returns the card `ready` with no cardholder action, and routes that browser through the VGS proxy right away when the browser's egress chains through its proxy.
-5. wait until `fill` appears in `available_operations` **before** opening the payment step (or hard-reload/re-enter the payment step with browser cache bypassed if it was already open) so merchants whose card form encrypts card details in the browser load through the VGS proxy. then [fill the checkout](/vaults/fill) before `expires_at`, submit once, and verify the merchant's order record. a completed fill isn't proof of payment.
+5. wait until `fill` appears in `available_operations`, then open the payment step. if the form is already open, reload the page with the browser cache disabled before calling `fill` so merchants whose card form encrypts card details in the browser load through the VGS proxy. then [fill the checkout](/vaults/fill) before `expires_at`, submit once, and verify the merchant's order record. a completed fill isn't proof of payment.
 
 the examples create and authorize a card for 452.10 usd. `browser_id` is optional on `authorize`, and `page_url` isn't accepted; omitting `browser_id` routes the browser at the first `fill` instead, which is too late for payment widgets that encrypt card details in the browser.
 
@@ -172,18 +172,27 @@ if (authorized.type !== "card") {
   throw new Error("unexpected operation response");
 }
 card = authorized;
+let readyPolls = 0;
 while (
   card.type === "card" &&
   card.state.status === "ready" &&
-  !card.available_operations.some(({ type }) => type === "fill")
+  !card.available_operations.some(({ type }) => type === "fill") &&
+  readyPolls < 3
 ) {
+  readyPolls += 1;
   card = await kernel.vaults.items.retrieve(card.key, {
     id_or_name: vault.id,
     wait: 10,
   });
 }
-if (card.type !== "card" || card.state.status !== "ready") {
-  throw new Error(`card not ready: ${card.state.status} ${card.state.status_reason ?? ""}`);
+if (
+  card.type !== "card" ||
+  card.state.status !== "ready" ||
+  !card.available_operations.some(({ type }) => type === "fill")
+) {
+  throw new Error(
+    `card not fillable: ${card.type === "card" ? `${card.state.status} ${card.state.status_reason ?? ""}` : card.type}`,
+  );
 }
 ```
 
@@ -216,14 +225,21 @@ card = kernel.vaults.items.perform_operation(
     type="authorize",
     browser_id=browser.session_id,
 )
+ready_polls = 0
 while (
     card.type == "card"
     and card.state.status == "ready"
     and not any(op.type == "fill" for op in card.available_operations)
+    and ready_polls < 3
 ):
+    ready_polls += 1
     card = kernel.vaults.items.retrieve(card.key, id_or_name=vault.id, wait=10)
-if card.type != "card" or card.state.status != "ready":
-    raise RuntimeError(f"card not ready: {card.state.status} {card.state.status_reason or ''}")
+if (
+    card.type != "card"
+    or card.state.status != "ready"
+    or not any(op.type == "fill" for op in card.available_operations)
+):
+    raise RuntimeError(f"card not fillable: {card.state.status} {card.state.status_reason or ''}")
 ```
 
 </CodeGroup>

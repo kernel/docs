@@ -189,9 +189,9 @@ removal isn't proof that a payment didn't happen. reconcile any purchase with th
 1. attach the vault when you [create the browser](/vaults/overview#scope-and-attachment).
 2. create a `card` item for the purchase, referencing the wallet and the merchant, amount, and currency, and set `spec.payment_method_id` to the `id` of the card that pays. visa cards also require `merchant_country`, the merchant's two-letter country code. the purchase is bound to that card; see [choose a card for a purchase](#choose-a-card-for-a-purchase).
 3. invoke the advertised `authorize` operation with `browser_id` (no `page_url`) to name the attached browser that will pay, and complete any returned user action. keep action urls in your trusted user interface, outside the agent's context.
-4. wait until `fill` appears in `available_operations` **before** opening the payment step (or hard-reload/re-enter the payment step with browser cache bypassed if it was already open), then [fill the checkout](/vaults/fill), submit once, and verify the merchant's order record. a completed fill isn't proof of payment.
+4. wait until `fill` appears in `available_operations`, then open the payment step. if the form is already open, reload the page with the browser cache disabled before calling `fill`. then [fill the checkout](/vaults/fill), submit once, and verify the merchant's order record. a completed fill isn't proof of payment.
 
-the examples create and authorize a card for 23.06 usd. `browser_id` is optional on `authorize`, and `page_url` isn't accepted. passing `browser_id` lets KERNEL route alias-mode cards (where the cardholder enters a fresh CVC) through the card vault's proxy as soon as the card is ready, instead of waiting until the first `fill`. on merchants whose card form encrypts card details in the browser, the proxy must intercept the payment widget script and public key when the form loads — so authorize and wait for `fill` before opening the payment step, or reload it with cache bypassed once `fill` is advertised.
+the examples create and authorize a card for 23.06 usd. `browser_id` is optional on `authorize`, and `page_url` isn't accepted. passing `browser_id` lets KERNEL route alias-mode cards (where the cardholder enters a fresh CVC) through the card vault's proxy as soon as the card is ready, instead of waiting until the first `fill`. on merchants whose card form encrypts card details in the browser, the proxy must intercept the payment widget script and public key when the form loads — so wait until `fill` appears in `available_operations`, then open the payment step (or reload the page with the browser cache disabled before calling `fill` if the form is already open).
 
 <CodeGroup>
 
@@ -221,11 +221,31 @@ if (authorized.type !== "card") {
 }
 card = authorized;
 // visa or alias-mode card: show card.action.url (spend_approval) to the cardholder,
-// then wait until ready and fill is advertised before opening or reloading the payment step
-card = await kernel.vaults.items.retrieve(card.key, {
-  id_or_name: vault.id,
-  wait: 60,
-});
+// then wait until fill appears in available_operations before opening or reloading the payment step
+let readyPolls = 0;
+while (card.type === "card") {
+  const hasFill = card.available_operations.some(({ type }) => type === "fill");
+  const waitingForRoute =
+    card.state.status === "ready" &&
+    card.state.funding_status === "available" &&
+    !hasFill &&
+    readyPolls < 3;
+  if (card.state.status !== "pending_authorization" && !waitingForRoute) break;
+  if (waitingForRoute) readyPolls += 1;
+  card = await kernel.vaults.items.retrieve(card.key, {
+    id_or_name: vault.id,
+    wait: waitingForRoute ? 10 : 60,
+  });
+}
+if (
+  card.type !== "card" ||
+  card.state.status !== "ready" ||
+  !card.available_operations.some(({ type }) => type === "fill")
+) {
+  throw new Error(
+    `card is not fillable (${card.type === "card" ? `${card.state.status}, funding ${card.state.funding_status ?? "unknown"}` : card.type})`,
+  );
+}
 ```
 
 ```python Python
@@ -252,8 +272,33 @@ card = kernel.vaults.items.perform_operation(
     browser_id=browser.session_id,
 )
 # visa or alias-mode card: show card.action.url (spend_approval) to the cardholder,
-# then wait until ready and fill is advertised before opening or reloading the payment step
-card = kernel.vaults.items.retrieve(card.key, id_or_name=vault.id, wait=60)
+# then wait until fill appears in available_operations before opening or reloading the payment step
+ready_polls = 0
+while card.type == "card":
+    has_fill = any(op.type == "fill" for op in card.available_operations)
+    waiting_for_route = (
+        card.state.status == "ready"
+        and getattr(card.state, "funding_status", None) == "available"
+        and not has_fill
+        and ready_polls < 3
+    )
+    if card.state.status != "pending_authorization" and not waiting_for_route:
+        break
+    if waiting_for_route:
+        ready_polls += 1
+    card = kernel.vaults.items.retrieve(
+        card.key,
+        id_or_name=vault.id,
+        wait=10 if waiting_for_route else 60,
+    )
+if (
+    card.type != "card"
+    or card.state.status != "ready"
+    or not any(op.type == "fill" for op in card.available_operations)
+):
+    raise RuntimeError(
+        f"card is not fillable ({card.state.status}, funding {getattr(card.state, 'funding_status', 'unknown')})"
+    )
 ```
 
 ```bash CLI

@@ -223,11 +223,11 @@ step 2, a connected wallet in the same vault, and this browser session.
 
 pass `browser_id` (and no `page_url`) to `authorize` to name the attached browser that will pay. `authorize` doesn't need card-form fields or selectors.
 
-when a card pays through a card vault's proxy (such as an alias card where the cardholder enters a fresh CVC), KERNEL uses `browser_id` to route that browser through the proxy as soon as the card becomes `ready` — before `fill` runs. this matters on merchants whose card form encrypts card details in the browser: the proxy must intercept the payment widget script and public key when the form loads. authorize and wait until `fill` is advertised **before** opening the payment step, or reload the payment step with browser cache bypassed once `fill` is advertised if the form was already open (otherwise a cached script can skip proxy interception). authorize close to checkout because the one-time security code and alias payment window expire shortly after issuance.
+when a card pays through a card vault's proxy (such as an alias card where the cardholder enters a fresh CVC), KERNEL uses `browser_id` to route that browser through the proxy as soon as the card becomes `ready` — before `fill` runs. this matters on merchants whose card form encrypts card details in the browser: the proxy must intercept the payment widget script and public key when the form loads. wait until `fill` appears in `available_operations`, then open the payment step. if the form is already open, reload the page with the browser cache disabled before calling `fill` (otherwise a cached script can skip proxy interception). authorize close to checkout because the one-time security code and alias payment window expire shortly after issuance.
 
 1. [create a `card` item](/integrations/wallets/pay-with-card#make-a-purchase) named `notebook-order` from the verified purchase. set `payment_method_id` to the `id` of an `active`, eligible card from the wallet's [`payment_methods` expansion](/integrations/wallets/pay-with-card#list-payment-methods). set `merchant_url` to the top-level checkout page's url. `fill` writes only on that url's exact origin, so a checkout hosted on another domain needs that domain's url. visa cards also require `merchant_country`. `card` items with `provider: "kernel"` can't be updated; to change the purchase, delete the item and create a new one.
 2. require `authorize` in `available_operations` and invoke it with `browser_id` (no `page_url`), then present any returned `spend_approval` action through your controller. visa cards use it for the cardholder's approval, and [cards without network tokens](/integrations/wallets/pay-with-card#make-a-purchase) use it to collect a fresh security code. supported mastercard cards return no action.
-3. wait for the card to become `ready` and advertise `fill` before opening the payment step (or hard-reloading it with cache bypassed if already open). a `wait` read holds for at most 60 seconds, so keep retrieving while `state.status` is `pending_authorization` or while `fill` isn't advertised yet; the cardholder has up to 30 minutes to use the approval link.
+3. wait until `fill` appears in `available_operations`, then open the payment step (if the form is already open, reload the page with the browser cache disabled before calling `fill`). a `wait` read holds for at most 60 seconds, so keep retrieving while `state.status` is `pending_authorization`, or briefly while `ready` with `funding_status: "available"` as early proxy routing finishes; the cardholder has up to 30 minutes to use the approval link.
 
 <CodeGroup>
 
@@ -268,19 +268,29 @@ let card = await kernel.vaults.items.retrieve(created.key, {
   id_or_name: vault.id,
   wait: 60,
 });
-while (
-  card.type === "card" &&
-  (card.state.status === "pending_authorization" ||
-    (card.state.status === "ready" &&
-      !card.available_operations.some(({ type }) => type === "fill")))
-) {
+let readyPolls = 0;
+while (card.type === "card") {
+  const hasFill = card.available_operations.some(({ type }) => type === "fill");
+  const waitingForRoute =
+    card.state.status === "ready" &&
+    card.state.funding_status === "available" &&
+    !hasFill &&
+    readyPolls < 3;
+  if (card.state.status !== "pending_authorization" && !waitingForRoute) break;
+  if (waitingForRoute) readyPolls += 1;
   card = await kernel.vaults.items.retrieve(created.key, {
     id_or_name: vault.id,
-    wait: 60,
+    wait: waitingForRoute ? 10 : 60,
   });
 }
-if (card.type !== "card" || card.state.status !== "ready") {
-  throw new Error(`payment item is ${card.state.status}`);
+if (
+  card.type !== "card" ||
+  card.state.status !== "ready" ||
+  !card.available_operations.some(({ type }) => type === "fill")
+) {
+  throw new Error(
+    `payment item is not fillable (${card.type === "card" ? `${card.state.status}, funding ${card.state.funding_status ?? "unknown"}` : card.type})`,
+  );
 }
 ```
 
@@ -319,16 +329,32 @@ if authorized.action is not None and hasattr(authorized.action, "url"):
     )
 
 card = kernel.vaults.items.retrieve(created.key, id_or_name=vault.id, wait=60)
-while card.type == "card" and (
-    card.state.status == "pending_authorization"
-    or (
+ready_polls = 0
+while card.type == "card":
+    has_fill = any(op.type == "fill" for op in card.available_operations)
+    waiting_for_route = (
         card.state.status == "ready"
-        and not any(op.type == "fill" for op in card.available_operations)
+        and getattr(card.state, "funding_status", None) == "available"
+        and not has_fill
+        and ready_polls < 3
     )
+    if card.state.status != "pending_authorization" and not waiting_for_route:
+        break
+    if waiting_for_route:
+        ready_polls += 1
+    card = kernel.vaults.items.retrieve(
+        created.key,
+        id_or_name=vault.id,
+        wait=10 if waiting_for_route else 60,
+    )
+if (
+    card.type != "card"
+    or card.state.status != "ready"
+    or not any(op.type == "fill" for op in card.available_operations)
 ):
-    card = kernel.vaults.items.retrieve(created.key, id_or_name=vault.id, wait=60)
-if card.type != "card" or card.state.status != "ready":
-    raise RuntimeError(f"payment item is {card.state.status}")
+    raise RuntimeError(
+        f"payment item is not fillable ({card.state.status}, funding {getattr(card.state, 'funding_status', 'unknown')})"
+    )
 ```
 
 ```bash CLI
