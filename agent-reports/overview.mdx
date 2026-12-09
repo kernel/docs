@@ -1,0 +1,110 @@
+---
+title: "Agent Reports"
+sidebarTitle: "Overview"
+description: "Have your agents report how each task went, then measure it"
+---
+
+A browser session shows what your agent did. Agent reports record how it went: whether the task succeeded, what got in the way, and the agent's own account of why.
+
+A report is a typed record submitted against a [task](/tasks/overview), which describes the goal the agent is working toward. Report a restriction the agent ran into, the final outcome, or any other registered report type. Afterwards you can read a task's reports or aggregate them across tasks, for example to track your success rate or how often agents hit bot detection.
+
+## How it works
+
+<Steps>
+  <Step title="Define a task">
+    Create one [task](/tasks/overview) per goal, optionally linked to a browser session.
+  </Step>
+  <Step title="Find a report type (optional)">
+    An agent can have a list of specific reports to submit, or can search the catalog to discover report types.
+  </Step>
+  <Step title="Submit reports">
+    Submit reports such as task completion success or failure, bot detection observed, etc.
+  </Step>
+  <Step title="Analyze performance">
+    List task results or aggregate reporting data.
+  </Step>
+</Steps>
+
+## Quickstart
+
+Tasks can be reported by agents directly, or reported by code surrounding agents. This example defines a task, links the browser the agent uses, and reports the outcome from the code that runs the agent.
+
+<CodeGroup>
+```typescript Typescript/Javascript
+import Kernel from '@onkernel/sdk';
+
+const kernel = new Kernel();
+
+const kernelBrowser = await kernel.browsers.create();
+
+const task = await kernel.tasks.create({
+  description: 'Order two replacement water filters',
+  session_ids: [kernelBrowser.session_id],
+  target_website: 'shop.example.com',
+  metadata: { user_id: 'user_123', thread_id: 'thread_456' },
+});
+
+// ...run the agent...
+
+await kernel.reports.create({
+  task_id: task.id,
+  type: 'task.result',
+  data: {
+    result: 'succeeded',
+    evidence: 'Order confirmation page showed order number 48213',
+  },
+});
+```
+
+```python Python
+from kernel import Kernel
+
+kernel = Kernel()
+
+kernel_browser = kernel.browsers.create()
+
+task = kernel.tasks.create(
+    description="Order two replacement water filters",
+    session_ids=[kernel_browser.session_id],
+    target_website="shop.example.com",
+    metadata={"user_id": "user_123", "thread_id": "thread_456"},
+)
+
+# ...run the agent...
+
+kernel.reports.create(
+    task_id=task.id,
+    type="task.result",
+    data={
+        "result": "succeeded",
+        "evidence": "Order confirmation page showed order number 48213",
+    },
+)
+```
+</CodeGroup>
+
+## Key concepts
+
+- **[Tasks](/tasks/overview)** describe a goal. Reports attach to a task, and a task doesn't carry a result of its own.
+- **Report types** are versioned JSON Schemas in a catalog that Kernel maintains, such as `task.result` and `bot_detection.observation`.
+- **Reports** are immutable, schema-validated records submitted against a task. A report never changes the task it belongs to.
+
+Reports record what your agent observed. Kernel doesn't independently verify a reported outcome.
+
+## Permissions
+
+Scoped API keys need `tasks:create`, `tasks:read`, or `tasks:write` depending on the call. See [Tasks and reports](/info/api-key-permissions#tasks-and-reports) for the full list.
+
+## Next steps
+
+<CardGroup cols={3}>
+  <Card title="Tasks" icon="bullseye" href="/tasks/overview">
+    Define a task and link the browsers it uses.
+  </Card>
+  <Card title="Reports" icon="flag" href="/agent-reports/reports">
+    Find a report type and submit reports against a task.
+  </Card>
+  <Card title="Analyze reports" icon="chart-simple" href="/agent-reports/analyze">
+    Group and count report data across tasks.
+  </Card>
+</CardGroup>

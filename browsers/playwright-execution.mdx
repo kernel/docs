@@ -13,6 +13,7 @@ When you execute Playwright code through this API:
 - Your code runs directly in the browser's VM (no CDP overhead)
 - You have access to `page`, `context`, `browser`, and browser-wide `webmcp` helpers
 - You can `return` a value, which is returned in the response
+- Your code runs in Node.js, not inside the page, so page globals such as `window`, `document`, and `localStorage` aren't available directly. Use [`page.evaluate`](#access-page-globals) to run code in the page
 - Execution is isolated in a fresh context each time
 - Every call runs in an [executor](#executors). Calls without `executor` share the default executor and the active tab; named executors each own a tab and run concurrently with each other
 
@@ -97,7 +98,7 @@ func main() {
 ```
 
 ```bash CLI
-kernel browsers playwright execute <session_id> 'await page.goto("https://www.onkernel.com"); return page.title();'
+kernel browsers playwright execute <session_id> 'await page.goto("https://www.kernel.sh"); return page.title();'
 ```
 </CodeGroup>
 
@@ -124,7 +125,7 @@ First inspect `await webmcp.listTools()` to verify the tool's source and `input_
 const response = await kernel.browsers.playwright.execute(sessionId, {
   code: `
     const tools = await webmcp.listTools();
-    const tool = tools.find(tool => tool.name === 'search_products');
+    const tool = tools.find(entry => entry.tool.name === 'search_products');
     if (!tool) return { tools };
     const invocation = await webmcp.invokeTool(
       tool.tool_ref,
@@ -146,7 +147,7 @@ response = kernel.with_options(max_retries=0).browsers.playwright.execute(
     session_id,
     code="""
         const tools = await webmcp.listTools();
-        const tool = tools.find(tool => tool.name === 'search_products');
+        const tool = tools.find(entry => entry.tool.name === 'search_products');
         if (!tool) return { tools };
         const invocation = await webmcp.invokeTool(
           tool.tool_ref,
@@ -223,6 +224,66 @@ if err != nil {
 fmt.Println(response.Result) // map[title:Example Domain url:https://example.com]
 ```
 </CodeGroup>
+
+## Access page globals
+
+Your code runs in a Node.js process, not in the page. Browser globals such as `window`, `document`, and `localStorage` don't exist there, so referencing them directly throws a `ReferenceError`. To read or write them, run a function in the page with `page.evaluate` and return the value you need:
+
+<CodeGroup>
+```typescript Typescript/Javascript
+const response = await kernel.browsers.playwright.execute(
+  sessionId,
+  {
+    code: `
+      await page.goto('https://example.com');
+      return await page.evaluate(() => {
+        const previous = localStorage.getItem('visits');
+        localStorage.setItem('visits', '1');
+        return previous ?? 'NULL';
+      });
+    `
+  }
+);
+
+console.log(response.result); // "NULL" on a fresh browser
+```
+
+```python Python
+response = kernel.browsers.playwright.execute(
+    id=session_id,
+    code="""
+        await page.goto('https://example.com');
+        return await page.evaluate(() => {
+          const previous = localStorage.getItem('visits');
+          localStorage.setItem('visits', '1');
+          return previous ?? 'NULL';
+        });
+    """
+)
+
+print(response.result)  # "NULL" on a fresh browser
+```
+
+```go Go
+response, err := client.Browsers.Playwright.Execute(ctx, sessionID, kernel.BrowserPlaywrightExecuteParams{
+	Code: `
+		await page.goto('https://example.com');
+		return await page.evaluate(() => {
+			const previous = localStorage.getItem('visits');
+			localStorage.setItem('visits', '1');
+			return previous ?? 'NULL';
+		});
+	`,
+})
+if err != nil {
+	panic(err)
+}
+
+fmt.Println(response.Result) // "NULL" on a fresh browser
+```
+</CodeGroup>
+
+If your code throws, `result` is unset. Check `response.success` and read `response.error` before using `result`. See [Error handling](#error-handling).
 
 ## Executors
 
@@ -493,6 +554,8 @@ _ = response
 </CodeGroup>
 
 ## Error handling
+
+If your code throws, the response has `success` set to `false`, `error` and `stderr` populated, and `result` unset. Always check `success` before reading `result`: a missing `result` doesn't mean your code returned `undefined`.
 
 The response includes error information if execution fails:
 

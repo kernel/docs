@@ -103,7 +103,13 @@ each selector must identify exactly one editable input or select across the main
 
 this includes supported card inputs inside payment frames. filling those fields doesn't guarantee that the payment processor will accept the payment.
 
-KERNEL validates bindings before writing, then fills in request order. if navigation or a disappearing target interrupts filling, it stops instead of choosing a different page or element. `timeout_ms` is the total operation deadline, not a timeout per field; it defaults to 10,000 and accepts 1–30,000 milliseconds.
+KERNEL validates bindings before writing, then fills in request order. if navigation or a disappearing target interrupts filling, it stops instead of choosing a different page or element.
+
+## Fill timing
+
+`fill` types each value one key at a time, with short pauses between keys, so the page sees the same keyboard events a person produces. fill time grows with the length of the values and is longer for browsers outside `us-east`.
+
+`fill` sets no deadline of its own: `timeout_ms` is deprecated and ignored. bound the request with your client's timeout instead (the typescript and python sdks default to 60 seconds) and keep retries off. if your client times out, the fill stops and the field might hold part of the value. treat it like a transport error: check the page, then retry.
 
 ## Handle the outcome
 

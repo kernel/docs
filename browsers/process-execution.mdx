@@ -63,6 +63,35 @@ print("exit code", result.exit_code)
 
 Use `cwd` to set a working directory, `env` to pass environment variables, `as_user`/`as_root` to control privileges, and `timeout_sec` to cap execution time.
 
+### Run shell commands
+
+`command` and `args` run the executable directly, the way `execve` does, not through a shell. A shell string such as `command: 'cat /proc/uptime | awk "{print $1}"'` fails because the whole string is treated as the name of one executable. Pipes, redirects, `&&`, globs, and `$VAR` expansion also don't work in `args`.
+
+To use shell features, run a shell as the executable and pass your script as one argument after `-c`:
+
+<CodeGroup>
+```typescript Typescript/Javascript
+const result = await kernel.browsers.process.exec(browser.session_id, {
+  command: '/bin/sh',
+  args: ['-c', "cat /proc/uptime | awk '{print $1}'"],
+});
+
+console.log(Buffer.from(result.stdout_b64 ?? '', 'base64').toString());
+```
+
+```python Python
+import base64
+
+result = kernel.browsers.process.exec(
+    browser.session_id,
+    command="/bin/sh",
+    args=["-c", "cat /proc/uptime | awk '{print $1}'"],
+)
+
+print(base64.b64decode(result.stdout_b64 or "").decode())
+```
+</CodeGroup>
+
 ## Run a command in the background
 
 `process.spawn` starts a command without waiting for it to finish, returning a `process_id` you use to manage it afterward. This is the right call for long-running processes — a server, a watcher script, an interactive shell.
