@@ -3,19 +3,15 @@ title: "Fill Single-Use Cards"
 description: "Fill a card your backend or card issuer already has into a merchant checkout without passing its details to the agent"
 ---
 
-when your backend or a card issuer already has a card for a purchase, such as a single-use virtual card, you can store it in a [KERNEL wallet](/payments/pay-with-card) and let KERNEL type it into the merchant's checkout. your backend sends the card details to KERNEL once. KERNEL never returns them, so the agent driving the browser doesn't handle them.
+when your backend or a card issuer already has a card for a purchase, such as a single-use virtual card, you can store it in a [KERNEL wallet](/payments/users-card/pay-with-card) and let KERNEL type it into the merchant's checkout. your backend sends the card details to KERNEL once. KERNEL never returns them, so the agent driving the browser doesn't handle them.
 
 a single-use card doesn't use the wallet's cards or their network tokens. there's no enrollment, cardholder approval, or `authorize` step: the card is `ready` as soon as you create it, and `fill` is its only operation. it's unrelated to `capabilities.single_use_card` on the wallet's payment methods, which reports whether an enrolled card can pay.
 
-<Warning>
-  you're responsible for the cards you store. only store cards that are allowed
-  outside PCI DSS scope, such as single-use virtual cards whose issuer confirms
-  that.
-</Warning>
+before you store a card, check [card data and PCI scope](/payments/cards-you-hold/overview#card-data-and-pci-scope).
 
 ## Before you start
 
-- create a [vault](/vaults/overview) and a [KERNEL wallet](/payments/pay-with-card#connect-a-card) in it. the wallet must be `connected`, but it doesn't need any cards of its own.
+- create a [vault](/vaults/overview) and a [KERNEL wallet](/payments/users-card/pay-with-card#connect-a-card) in it. the wallet must be `connected`, but it doesn't need any cards of its own.
 - get the card details from your card issuer in your backend, not in the agent's context.
 - a [scoped api key](/info/api-key-permissions) needs `vaults:write` to create and delete the card, and `vaults:use` and `browsers:use` to fill it.
 
@@ -320,5 +316,5 @@ single-use cards can't be updated; `PATCH` returns `409`. to change anything, de
 ## Reference
 
 - [fill browser fields](/vaults/fill): selectors, payment frames, and fill outcomes.
-- [pay with the user's card](/payments/pay-with-card): create a KERNEL wallet and pay with a user's own card.
+- [pay with the user's card](/payments/users-card/overview): create a KERNEL wallet and pay with a user's own card.
 - [vault items api](https://kernel.sh/docs/api-reference/vaults/create-or-retrieve-an-identical-vault-item-by-immutable-key): request fields and validation.

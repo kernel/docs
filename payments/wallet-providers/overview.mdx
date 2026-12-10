@@ -1,0 +1,37 @@
+---
+title: "Pay Through a Wallet Provider"
+sidebarTitle: "Overview"
+description: "Use a card from the user's Link, Shop Pay, or AgentCard account, approved by the provider for each purchase"
+---
+
+a wallet provider keeps the user's card in the user's own account with that provider, and the provider approves each purchase. KERNEL's native integrations handle the wallet connection, token refresh, approval actions, and card storage through vault items. oauth credentials and card material use kms-backed envelope encryption.
+
+the wallet provider isn't the merchant's payment processor, so the merchant doesn't need to use the provider's processor.
+
+## Compare providers
+
+| | [link by stripe](/payments/wallet-providers/stripe-link) | [shop pay](/payments/wallet-providers/shop-pay) | [agentcard](/payments/wallet-providers/agentcard) |
+| --- | --- | --- | --- |
+| credential at checkout | a link pay token on supported stripe checkouts, or a single-use virtual card | a single-use card for each approved purchase | non-secret aliases; agentcard executes the payment |
+| how it reaches the checkout | KERNEL's `fill` | KERNEL's `fill` | the agent enters the aliases, and KERNEL holds the request for approval |
+| user approves | in link | in shop, for each purchase | through agentcard, for each checkout |
+| requirements | a us phone number | usd only | a recognized processor request |
+| environment | live only | live only | sandbox or live, set by the agentcard credential |
+
+## How the card reaches the checkout
+
+link and shop pay use KERNEL's [`fill` api](/vaults/fill) to inject the approved card's values into an attached browser without passing them through your application's injection code or model context. you provide references and selectors; KERNEL returns outcomes, not the values. the provider supplies the card, while `fill` is a KERNEL operation shared with other supported vault items.
+
+agentcard uses aliases instead of `fill`: the agent types non-secret aliases, KERNEL holds the recognized checkout request while the user approves it, agentcard executes it, and KERNEL replays the response to the browser.
+
+## Checkout and processor coverage
+
+KERNEL's `fill` api does not require a native processor adapter. for link virtual cards, the page must be on the authorized origin and provide supported checkout inputs. on stripe checkouts that expose link's agent payment tools, KERNEL delivers a link pay token instead, with no field selectors. see [link card requirements](/payments/wallet-providers/stripe-link#fill-the-checkout). shop pay cards follow the same origin rule; see [shop pay fill](/payments/wallet-providers/shop-pay#fill-the-checkout).
+
+agentcard's alias-based checkout requires a recognized processor request. see [agentcard's processor coverage](/payments/wallet-providers/agentcard#checkout-and-processor-coverage) for supported formats and limitations. neither field filling nor provider handoff guarantees processor acceptance or payment success.
+
+## Before you start
+
+- create the client and vault from [set up a client and vault](/payments/overview#set-up-a-client-and-vault). each provider page's examples use those variables.
+- link and agentcard use KERNEL's oauth client by default. to use your own, see [use your own provider credentials](/payments/provider-configurations). shop pay connects through KERNEL's shop app only.
+- allow at most one wallet per provider in a vault. see [wallet and card items](/payments/overview#wallet-and-card-items).

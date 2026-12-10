@@ -3,36 +3,24 @@ title: "Choose How to Pay"
 description: "Compare the ways your agent can pay: the user's own card, a wallet provider, or cards you already hold"
 ---
 
-you can pay in a KERNEL browser with the user's own card saved with KERNEL, with a payment method from a supported wallet provider, or with cards you already hold. when the user pays with their own card, KERNEL provides hosted or embedded enrollment and uses a stored card reference at checkout. in every path, your application works with vault item references, advertised operations, and outcomes instead of passing raw payment details to the agent.
-
-for supported wallet providers, KERNEL's native integrations connect the user's payment method to vault items and expose provider-hosted connection and approval through the KERNEL api. to use your own oauth client or vgs service account instead of KERNEL's defaults, see [use your own provider credentials](/payments/provider-configurations).
-
-the payment source supplies the payment material and determines approval and reuse behavior; it isn't the merchant's payment processor. KERNEL's [`fill` api](/vaults/fill) injects values from supported items without passing them through your application or model. agentcard uses aliases and provider-executed requests instead of `fill`.
-
-for the platform capabilities, benefits, and end-to-end lifecycle, start with [payments on KERNEL](/payments/overview).
+you can pay in a KERNEL browser with the user's own card saved with KERNEL, with a payment method from a supported wallet provider, or with cards you already hold. in every path, your application works with vault item references, advertised operations, and outcomes instead of passing raw payment details to the agent. compare them below, then read the overview for the group you choose: [the user's card](/payments/users-card/overview), [wallet providers](/payments/wallet-providers/overview), or [cards you already hold](/payments/cards-you-hold/overview).
 
 ## Compare payment sources
 
 | payment source | where the card comes from | who approves each purchase | use it to | environment |
 | --- | --- | --- | --- | --- |
 | **pay with the user's card** | | | | |
-| [pay with the user's card](/payments/pay-with-card) | saved with KERNEL by the user (`provider: "kernel"`) | the user, through KERNEL's approval step when the card network requires one | collect a user's cards directly through hosted or embedded enrollment, then [choose which card pays](/payments/pay-with-card#choose-a-card-for-a-purchase) | live only |
+| [pay with the user's card](/payments/users-card/overview) | saved with KERNEL by the user (`provider: "kernel"`) | the user, through KERNEL's approval step when the card network requires one | collect a user's cards directly through hosted or embedded enrollment, then [choose which card pays](/payments/users-card/pay-with-card#choose-a-card-for-a-purchase) | live only |
 | **pay through a wallet provider** | | | | |
-| [link by stripe](/payments/stripe-link) | the user's link wallet | the user, in link | use payment methods from the user's link wallet; requires a us phone number | live only |
-| [shop pay](/payments/shop-pay) | the user's shop account | the user, in shop | use cards saved to the user's shop account; usd only | live only |
-| [agentcard](/payments/agentcard) | the user's agentcard enrollment | the user, through agentcard's approval for each checkout | use agentcard's card vault and provider-executed checkout | sandbox or live, set by the agentcard credential |
+| [link by stripe](/payments/wallet-providers/stripe-link) | the user's link wallet | the user, in link | use payment methods from the user's link wallet; requires a us phone number | live only |
+| [shop pay](/payments/wallet-providers/shop-pay) | the user's shop account | the user, in shop | use cards saved to the user's shop account; usd only | live only |
+| [agentcard](/payments/wallet-providers/agentcard) | the user's agentcard enrollment | the user, through agentcard's approval for each checkout | use agentcard's card vault and provider-executed checkout | sandbox or live, set by the agentcard credential |
 | **pay with cards you already hold** | | | | |
-| [push cards from your backend](/payments/push-cards) | your backend or a card issuer, pushed into a KERNEL wallet | you; there's no cardholder approval step | add a card to a KERNEL wallet server to server | live only, like the user's card (stored in a KERNEL wallet) |
-| [single-use cards](/payments/single-use-cards) | your backend or a card issuer | you; no `authorize` step | fill a card you already have, such as a single-use virtual card, without passing its details to the agent | set by the card you supply |
-| [bring your own vgs vault](/payments/bring-your-own-vgs-vault) | your own vgs vault | you; no cardholder action | pay with cards already stored in your own vgs vault, read with your service account | set by the configuration's `environment` |
+| [push cards from your backend](/payments/cards-you-hold/push-cards) | your backend or a card issuer, pushed into a KERNEL wallet | you; there's no cardholder approval step | add a card to a KERNEL wallet server to server | live only, like the user's card (stored in a KERNEL wallet) |
+| [single-use cards](/payments/cards-you-hold/single-use-cards) | your backend or a card issuer | you; no `authorize` step | fill a card you already have, such as a single-use virtual card, without passing its details to the agent | set by the card you supply |
+| [bring your own vgs vault](/payments/cards-you-hold/bring-your-own-vgs-vault) | your own vgs vault | you; no cardholder action | pay with cards already stored in your own vgs vault, read with your service account | set by the configuration's `environment` |
 
 approval, eligibility, and reuse depend on the payment source. follow the linked guide before choosing a checkout flow.
-
-## Checkout and processor coverage
-
-KERNEL's `fill` api does not require a native processor adapter. for link virtual cards, the page must be on the authorized origin and provide supported checkout inputs. on stripe checkouts that expose link's agent payment tools, KERNEL delivers a link pay token instead, with no field selectors. see [link card requirements](/payments/stripe-link#fill-the-checkout). shop pay cards follow the same origin rule; see [shop pay fill](/payments/shop-pay#fill-the-checkout).
-
-agentcard's alias-based checkout requires a recognized processor request. see [agentcard's processor coverage](/payments/agentcard#checkout-and-processor-coverage) for supported formats and limitations. neither field filling nor provider handoff guarantees processor acceptance or payment success.
 
 ## Next step
 

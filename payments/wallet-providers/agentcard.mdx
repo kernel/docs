@@ -5,9 +5,7 @@ description: "Use Agentcard to approve browser checkouts against an enrolled pay
 
 [agentcard](https://agentcard.com/vault?utm_source=kernel&utm_medium=partner_docs&utm_campaign=integration) collects a user's card in a hosted enrollment flow and authorizes each browser checkout against that enrolled payment method. the card number and cvc stay with agentcard. your agent receives non-secret aliases.
 
-KERNEL's native integration holds a recognized checkout request while the user approves it, lets agentcard execute it, and replays the processor response to the browser. this alias-based integration is an exception to KERNEL's [`fill` api](/vaults/fill), not another form of that operation. see [payments on KERNEL](/payments/overview) for the shared offering and lifecycle.
-
-agentcard is the wallet provider, not the merchant's payment processor. end-to-end handoff requires a [recognized processor request](#checkout-and-processor-coverage); the merchant's processor doesn't need to be stripe.
+KERNEL's native integration holds a recognized checkout request while the user approves it, lets agentcard execute it, and replays the processor response to the browser. this alias-based integration is an exception to KERNEL's [`fill` api](/vaults/fill), not another form of that operation. end-to-end handoff requires a [recognized processor request](#checkout-and-processor-coverage); the merchant's processor doesn't need to be stripe. see the [wallet providers overview](/payments/wallet-providers/overview) for what KERNEL handles and how agentcard compares.
 
 ## Checkout and processor coverage
 
@@ -46,16 +44,13 @@ we can prioritize its adapter and validate a real checkout.
 
 ## Before you start
 
-create a project-scoped client and vault. the examples below use these `kernel` and `vault` variables.
+the examples on this page use the `kernel` and `vault` variables from [set up a client and vault](/payments/overview#set-up-a-client-and-vault).
+
+set `AGENTCARD_MODE` in your controller and check it before using agentcard:
 
 <CodeGroup>
 
 ```typescript TypeScript
-import Kernel from "@onkernel/sdk";
-
-const kernel = new Kernel({ projectID: process.env.KERNEL_PROJECT_ID! });
-const vault = await kernel.vaults.upsert({ name: "user-12345" });
-
 const agentcardMode = process.env.AGENTCARD_MODE;
 if (agentcardMode !== "sandbox" && agentcardMode !== "live") {
   throw new Error("set AGENTCARD_MODE to sandbox or live");
@@ -65,11 +60,6 @@ if (agentcardMode !== "sandbox" && agentcardMode !== "live") {
 ```python Python
 import os
 
-from kernel import Kernel
-
-kernel = Kernel(project_id=os.environ["KERNEL_PROJECT_ID"])
-vault = kernel.vaults.upsert(name="user-12345")
-
 agentcard_mode = os.environ.get("AGENTCARD_MODE")
 if agentcard_mode not in {"sandbox", "live"}:
     raise RuntimeError("set AGENTCARD_MODE to sandbox or live")
@@ -77,7 +67,6 @@ if agentcard_mode not in {"sandbox", "live"}:
 
 ```bash CLI
 export AGENTCARD_MODE=live
-kernel vaults create --name user-12345
 ```
 
 </CodeGroup>
@@ -90,8 +79,7 @@ controls and fail closed when it is missing or does not match the credential.
 
 ## Choose an oauth client
 
-use KERNEL's oauth client by default. if you bring your own client, complete the
-setup below before following the shared payment lifecycle.
+skip this section if you use KERNEL's default oauth client. see [use your own provider credentials](/payments/provider-configurations) for when to bring your own.
 
 ### bring your own agentcard oauth client
 

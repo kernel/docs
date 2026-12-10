@@ -1,0 +1,520 @@
+---
+title: "Embedded Card Entry"
+description: "Collect a user's card, or the security code for a purchase, on your own branded page"
+---
+
+by default, the user saves their card and enters any per-purchase security code on KERNEL-hosted pages opened from `action.url`. to keep both steps inside your own application, render [`@onkernel/vault-react`](https://www.npmjs.com/package/@onkernel/vault-react)'s components on your page and style them to match your brand:
+
+- **`KernelCardCapture`** saves a card to a [KERNEL wallet](/payments/users-card/pay-with-card). card number, expiry, and cvc are entered in secure hosted fields and sent directly to KERNEL's card vaulting provider from the cardholder's browser. your page, your servers, and KERNEL never receive the card number. KERNEL receives only a card reference and the cardholder's email, then enrolls the card for network tokens.
+- **`KernelCardCVC`** collects a fresh CVC for an alias-mode purchase. the cardholder enters the code in a secure hosted field. your page, your servers, and KERNEL never receive the raw CVC. KERNEL receives a temporary alias bound to this purchase. the component doesn't collect a card number, enroll a wallet, or submit merchant checkout.
+
+see [hosted page or your own ui](/payments/users-card/overview#hosted-page-or-your-own-ui) to decide whether you need them.
+
+## Install
+
+```bash
+bun add @onkernel/vault-react@^0.5.0
+# or: npm install @onkernel/vault-react@^0.5.0
+```
+
+the package requires react 18 or later and ships no styles. use 0.5.0 or later: earlier versions can't render cards stored in Evervault. `KernelCardCapture` reports those capture links as `unavailable`, and `KernelCardCVC` can't render the Evervault CVC field.
+
+## Allow the components in your CSP
+
+the components load the hosted-fields script from `https://js.verygoodvault.com`, render secure iframes, and call the KERNEL api. merge these directives into your existing content security policy:
+
+```text
+script-src 'self' 'nonce-<per-request-nonce>' https://js.verygoodvault.com;
+frame-src https://js.verygoodvault.com;
+connect-src 'self' https://api.onkernel.com;
+```
+
+if your organization stores cards in Evervault, also allow Evervault's origins. Evervault requires its sdk to load from its cdn, so it can't be pinned with an integrity hash:
+
+```text
+script-src ... https://js.evervault.com;
+frame-src ... https://ui-components.evervault.com;
+connect-src ... https://keys.evervault.com;
+```
+
+if the Evervault sdk or component doesn't load within 30 seconds, for example because your CSP blocks its frame, `KernelCardCapture` reports `network` and shows a retry button.
+
+the hosted-fields script is pinned and integrity-checked, and submits from its iframe origin. you don't need the inbound proxy hostname or the hosted-fields analytics endpoints in your page's `connect-src`; blocking analytics doesn't affect entry. if `fieldCss` uses `@font-face` or external fonts, allow their source and test the iframe rendering. the hosted fallback pages can't themselves be framed.
+
+## Capture a card
+
+`add_payment_method` returns a `card_enrollment` action for each card. by default, `action.url` opens a KERNEL-hosted page on `vault.kernel.sh`; render `KernelCardCapture` instead to collect the card on your page.
+
+### Get a capture token on your backend
+
+read `capture_token` from a `card_enrollment` action in your authenticated backend. the token is a secret capability for one card enrollment, not an api key.
+
+a new KERNEL wallet is `connected` with no card and no action. invoke [`add_payment_method`](/payments/users-card/pay-with-card#connect-a-card) for each card, then read `payment_method.action.capture_token` from the result.
+
+<CodeGroup>
+
+```typescript TypeScript
+const vault = await kernel.vaults.upsert({ name: "user-12345" });
+
+await kernel.vaults.items.upsert("card-wallet", {
+  id_or_name: vault.id,
+  type: "wallet",
+  spec: { provider: "kernel" },
+});
+
+const added = await kernel.vaults.items.performOperation("card-wallet", {
+  id_or_name: vault.id,
+  type: "add_payment_method",
+});
+
+if (added.type === "add_payment_method") {
+  // return this to the cardholder's page only
+  const captureToken = added.payment_method.action?.capture_token;
+}
+```
+
+```python Python
+vault = kernel.vaults.upsert(name="user-12345")
+
+kernel.vaults.items.upsert(
+    "card-wallet",
+    id_or_name=vault.id,
+    type="wallet",
+    spec={"provider": "kernel"},
+)
+
+added = kernel.vaults.items.perform_operation(
+    "card-wallet",
+    id_or_name=vault.id,
+    type="add_payment_method",
+)
+
+if added.type == "add_payment_method" and added.payment_method.action is not None:
+    # return this to the cardholder's page only
+    capture_token = added.payment_method.action.capture_token
+```
+
+</CodeGroup>
+
+`capture_token` is present only on KERNEL wallets. don't parse it out of `action.url`; the url format isn't part of the api.
+
+the new payment method starts in `pending_enrollment`. after the cardholder adds a card, it becomes `active`.
+
+a wallet created before cards were payment methods might still have a default card, `card`, waiting for enrollment. its `card_enrollment` action, with its `capture_token`, is on that method in the wallet's [`payment_methods` expansion](/payments/users-card/pay-with-card#list-payment-methods), not on the wallet.
+
+### Render the capture component
+
+deliver the token to the intended cardholder's page through your authenticated application, then render `KernelCardCapture`:
+
+```tsx AddCard.tsx
+"use client";
+
+import { KernelCardCapture } from "@onkernel/vault-react";
+
+export function AddCard({ captureToken }: { captureToken: string }) {
+  return (
+    <KernelCardCapture
+      token={captureToken}
+      className="acme-card"
+      email="cardholder@example.com"
+      labels={{
+        title: "Add a payment card",
+        description: "Your agent pays with a network token. We never see your card number.",
+        completeTitle: "Card added",
+        completeDescription: "Your agent can now request purchases with this card.",
+        submit: "Save card",
+      }}
+      onComplete={() => {
+        // show your next step, then confirm the card from your backend
+      }}
+      onError={(code) => {
+        // handle the fixed error code
+      }}
+    />
+  );
+}
+```
+
+| prop          | description                                                                                                  |
+| ------------- | ------------------------------------------------------------------------------------------------------------ |
+| `token`       | the `capture_token` from the payment method's `card_enrollment` action                                       |
+| `baseUrl`     | api origin; defaults to `https://api.onkernel.com`                                                           |
+| `className`   | added to the root element, in both the form and completion views                                             |
+| `fieldCss`    | css applied inside the card number, expiry, and cvc iframes                                                  |
+| `evervaultTheme` | theme for Evervault's card fields; see [Evervault card fields](#evervault-card-fields)                    |
+| `labels`      | partial override of the component's text                                                                     |
+| `email`       | prefills the email input; the cardholder can still change it                                                 |
+| `onComplete`  | runs once after KERNEL confirms the card was added                                                           |
+| `onError`     | receives a fixed error code; see [handle capture errors](#handle-capture-errors)                                             |
+
+the component calls the api directly from the cardholder's browser, with the token as a bearer and no cookies. call it directly rather than through your own proxy: the api rate-limits this route per client address, so every cardholder behind a proxy shares the proxy's limit.
+
+### Style the capture component
+
+the package ships no css. you style two layers separately.
+
+#### Surrounding form
+
+the component renders stable class hooks. target them under your `className`:
+
+| class                                      | element                                                      |
+| ------------------------------------------ | ------------------------------------------------------------ |
+| `card-capture` / `credential-complete`     | root, in the form view and the completion view               |
+| `credential-header`                        | header containing the title and description                  |
+| `credential-title`, `credential-description` | heading and description text                               |
+| `credential-form`                          | the form                                                     |
+| `credential-field`, `credential-label`     | each field wrapper and its label                             |
+| `card-field`                               | container that holds a secure hosted field                   |
+| `card-row`                                 | row containing expiry and cvc                                |
+| `credential-input`                         | the email input                                              |
+| `credential-hint`                          | hint text under the email input                              |
+| `credential-error`                         | error message                                                |
+| `credential-primary`, `credential-retry`   | submit and retry buttons                                     |
+
+```css acme-card.css
+.acme-card {
+  font-family: "Inter", system-ui, sans-serif;
+  color: #1f1147;
+}
+.acme-card .credential-field {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin-bottom: 14px;
+}
+.acme-card .card-row {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 12px;
+}
+.acme-card .card-field,
+.acme-card .credential-input {
+  height: 46px;
+  border: 1px solid #d9d0f5;
+  border-radius: 10px;
+  padding: 0 12px;
+}
+.acme-card .card-field iframe {
+  width: 100%;
+  height: 100%;
+}
+.acme-card .credential-primary {
+  height: 48px;
+  border: 0;
+  border-radius: 12px;
+  color: #fff;
+  background: #7b4dff;
+}
+```
+
+the iframes fill their `card-field` container, so give that container an explicit height.
+
+#### Card fields
+
+css on your page can't reach inside the hosted fields. pass `fieldCss` instead; it's applied to the inputs in all three iframes:
+
+```tsx
+<KernelCardCapture
+  token={captureToken}
+  className="acme-card"
+  fieldCss={{
+    "font-family": "Inter, system-ui, sans-serif",
+    "font-size": "16px",
+    color: "#1f1147",
+    "&::placeholder": { color: "#9a8fbf" },
+    "&:focus": { color: "#1f1147" },
+    "&.invalid.touched": { color: "#d1243a" },
+    "@media (max-width: 414px)": { "font-size": "16px" },
+  }}
+/>
+```
+
+`fieldCss` supports nested pseudo-classes, `@font-face`, media queries, and the state classes `&.invalid`, `&.valid`, `&.empty`, `&.dirty`, and `&.touched`. the component reads it once, when it mounts; remount the component to change it.
+
+#### Evervault card fields
+
+when your organization stores KERNEL cards in Evervault, the component renders Evervault's card component (card number and expiry) instead of the fields above. `fieldCss` doesn't apply there: Evervault renders each field's label, input, and error inside its own iframe. pass `evervaultTheme` instead. its `styles` are css-in-js rules keyed by selector, which Evervault injects into its iframe:
+
+```tsx
+<KernelCardCapture
+  token={captureToken}
+  className="acme-card"
+  evervaultTheme={{
+    fonts: ["https://fonts.googleapis.com/css2?family=Inter:wght@400;500&display=swap"],
+    styles: {
+      body: { fontFamily: "Inter, system-ui, sans-serif", color: "#1f1147" },
+      "[ev-component=card]": { gap: 16 },
+      label: { display: "block", marginBottom: 6, fontSize: 13, fontWeight: 500 },
+      input: {
+        height: 46,
+        padding: "0 12px",
+        border: "1px solid #d9d0f5",
+        borderRadius: 10,
+        fontSize: 16,
+        "&::placeholder": { color: "#9a8fbf" },
+        "&:focus": { borderColor: "#7b4dff" },
+      },
+      ".field[ev-valid=false] input": { borderColor: "#d1243a" },
+      ".error": { marginTop: 6, fontSize: 12, color: "#d1243a" },
+    },
+  }}
+/>
+```
+
+without a theme, Evervault's inputs render unbordered. the `number`, `expiry`, and `expirationPlaceholder` labels set the Evervault field labels and expiry placeholder. the component reads the theme and labels once, when it mounts. you can pass both `fieldCss` and `evervaultTheme`; the component uses whichever matches the card vault.
+
+#### Text
+
+override any of these keys through `labels`: `title`, `description`, `completeTitle`, `completeDescription`, `number`, `expiry`, `expirationPlaceholder`, `cvc`, `email`, `emailHint`, `submit`, `submitting`, `retry`, `checkAgain`, and `missingToken`.
+
+set at least `title`, `description`, `completeTitle`, and `completeDescription`. the defaults are KERNEL's lowercase copy, and the default completion text mentions KERNEL. error messages are fixed and can't be overridden; use `onError` if you want to show your own.
+
+### Handle capture completion
+
+`onComplete` means KERNEL confirmed the card was added. it isn't a payment notification. confirm the payment method's state from your backend before you treat it as ready:
+
+<CodeGroup>
+
+```typescript TypeScript
+const wallet = await kernel.vaults.items.retrieve("card-wallet", {
+  id_or_name: "user-12345",
+  expand: ["payment_methods"],
+});
+```
+
+```python Python
+wallet = kernel.vaults.items.retrieve(
+    "card-wallet",
+    id_or_name="user-12345",
+    expand=["payment_methods"],
+)
+```
+
+</CodeGroup>
+
+a wallet is `connected` even before its first card, so its status doesn't tell you whether the card was added. find the payment method you added in the wallet's `payment_methods` expansion and check that it's `active` and that `capabilities.single_use_card.eligible` is `true` before creating a purchase.
+
+### Handle capture errors
+
+`onError` receives one of these codes. the component never surfaces raw api or provider messages.
+
+| code            | meaning                                                                 | what to do                                                                |
+| --------------- | ----------------------------------------------------------------------- | ------------------------------------------------------------------------- |
+| `invalid`       | the card details or email are invalid                                   | the cardholder corrects them and submits again                            |
+| `rejected`      | the card can't be added                                                 | the cardholder tries a different visa or mastercard card                  |
+| `card_in_use`   | the card is already connected to another wallet                         | the cardholder uses a different card                                      |
+| `in_progress`   | the card is still being added                                           | nothing; the component keeps checking for about 50 seconds                |
+| `rate_limited`  | too many attempts from this address                                     | wait, then retry                                                          |
+| `network`       | the api couldn't be reached                                             | retry; the component resends the same card rather than creating another  |
+| `expired`       | the capture link expired                                                | get a new `capture_token` from your backend                               |
+| `unavailable`   | the token is invalid or the capture is no longer available              | get a new `capture_token` from your backend                               |
+| `unconfirmed`   | KERNEL couldn't confirm whether the card was added                      | don't ask the cardholder to add the card again; retrieve the wallet from your backend |
+
+after `expired`, `unavailable`, or `unconfirmed`, the component removes the form.
+
+### Token lifetime
+
+a `capture_token` lasts 30 minutes. when it expires, invoke `add_payment_method` again for a new payment method and token. changing the component's `token` prop resets it.
+
+if the cardholder leaves the page after creating a card but before KERNEL confirms it, the component makes one best-effort attempt to resend the card as it unmounts or the page unloads. it ignores that request's result, so the card can still go unrecorded. always confirm the payment method's state from your backend, as described in [handle capture completion](#handle-capture-completion).
+
+## Collect a CVC
+
+Alias-mode purchases with a KERNEL wallet require a fresh CVC for each purchase, on any card network. Authorization returns `pending_authorization` with a `spend_approval` action. Render `KernelCardCVC` to keep this step inside your application, or open `action.url` for the hosted fallback.
+
+<Note>
+  Use this component only for the CVC action whose URL points to `/card-cvc` on your configured KERNEL vault origin. Other spend approvals, including Visa network-token authentication, still use the hosted URL. Don't select a CVC flow by action name or card network alone.
+</Note>
+
+### Deliver the capability from your backend
+
+After authorizing the purchase, retrieve it from your authenticated backend. There isn't a dedicated `action.cvc_token` field yet. The fragment extraction below, including the `token` parameter name and validation regex, is provisional and will be replaced by a dedicated API field. For this interim CVC flow, extract the `token` parameter from the action URL's fragment and deliver it only to the intended cardholder's authenticated application. Validate the origin and `/card-cvc` path before selecting this component:
+
+<CodeGroup>
+
+```typescript TypeScript
+const purchase = await kernel.vaults.items.retrieve("purchase-12345", {
+  id_or_name: "user-12345",
+});
+
+if (
+  purchase.type === "card" &&
+  purchase.state.status === "pending_authorization" &&
+  purchase.action?.name === "spend_approval"
+) {
+  const actionURL = new URL(purchase.action.url);
+  if (
+    actionURL.origin === "https://vault.kernel.sh" &&
+    actionURL.pathname === "/card-cvc"
+  ) {
+    const cvcToken = new URLSearchParams(actionURL.hash.slice(1)).get("token");
+    if (cvcToken && /^[a-z0-9]{1,64}\.[A-Za-z0-9_-]{43}$/.test(cvcToken)) {
+      // Return cvcToken only to this purchase's cardholder.
+    }
+  }
+}
+```
+
+```python Python
+import re
+from urllib.parse import parse_qs, urlparse
+
+purchase = kernel.vaults.items.retrieve(
+    "purchase-12345",
+    id_or_name="user-12345",
+)
+
+if (
+    purchase.type == "card"
+    and purchase.state.status == "pending_authorization"
+    and purchase.action is not None
+    and purchase.action.name == "spend_approval"
+):
+    action_url = urlparse(purchase.action.url)
+    if (
+        action_url.scheme == "https"
+        and action_url.netloc == "vault.kernel.sh"
+        and action_url.path == "/card-cvc"
+    ):
+        cvc_token = parse_qs(action_url.fragment).get("token", [None])[0]
+        if cvc_token and re.fullmatch(r"[a-z0-9]{1,64}\.[A-Za-z0-9_-]{43}", cvc_token):
+            # Return cvc_token only to this purchase's cardholder.
+            pass
+```
+
+</CodeGroup>
+
+Use your configured vault origin instead of `https://vault.kernel.sh` when targeting another environment. This fragment extraction is specific to the current CVC integration; it doesn't change enrollment's `action.capture_token` contract. `cvcToken` is a one-purchase capability, not an API key or enrollment token. Keep the action URL available as a hosted fallback. Don't send either capability to your automation agent.
+
+### Render the CVC component
+
+```tsx ConfirmPurchase.tsx
+"use client";
+
+import { KernelCardCVC } from "@onkernel/vault-react";
+
+export function ConfirmPurchase({ cvcToken }: { cvcToken: string }) {
+  return (
+    <KernelCardCVC
+      token={cvcToken}
+      className="purchase-cvc"
+      fieldCss={{
+        "box-sizing": "border-box",
+        height: "100%",
+        padding: "0",
+        "font-family": "system-ui, sans-serif",
+        "font-size": "16px",
+        color: "#1f1147",
+        "&::placeholder": { color: "#9a8fbf" },
+      }}
+      labels={{
+        title: "Verify your purchase",
+        description: "Enter your card's security code for this purchase.",
+        completeTitle: "Code collected",
+        completeDescription: "Continue checkout before this purchase expires.",
+        submit: "Continue",
+      }}
+      onComplete={() => {
+        // Ask your backend to retrieve the purchase before resuming checkout.
+      }}
+      onError={(code) => {
+        // Handle the fixed code, not raw provider or API responses.
+      }}
+    />
+  );
+}
+```
+
+The server-derived merchant, amount, and card's last four digits remain visible. Callbacks never include the code, alias, token, or provider response body.
+
+| Prop         | Description                                                                                                                                                                              |
+| ------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `token`      | Required purchase capability from the CVC action URL fragment                                                                                                                            |
+| `baseUrl`    | API origin; defaults to `https://api.onkernel.com`. HTTPS required; HTTP loopback is allowed for local development. Paths, query strings, fragments, and URL credentials aren't allowed. |
+| `className`  | Root class in both form and completion views                                                                                                                                             |
+| `fieldCss`   | CSS inside the secure CVC iframe; read at mount                                                                                                                                           |
+| `evervaultTheme` | Theme for the Evervault CVC field when cards are stored in Evervault; read at mount. See [Evervault card fields](#evervault-card-fields) |
+| `labels`     | Partial text overrides; see below                                                                                                                                                        |
+| `onComplete` | Runs once after a 2xx response with `status: "approved"` confirms collection, not payment                                                                                                |
+| `onError`    | Receives only a fixed error code                                                                                                                                                         |
+
+`KernelCardCVC` requires `baseUrl` to be a bare origin, unlike `KernelCardCapture`, which accepts a path prefix. An invalid `baseUrl` throws a developer error during render, before sending the capability; it doesn't call `onError`.
+
+The component reads `GET /vault/card-cvc/current` directly with the bearer and `credentials: "omit"`. Don't route reads through your backend: the API rate-limits per client address, so a proxy makes cardholders share its limit. The iframe submits directly to KERNEL's card vaulting provider, not through your page or backend.
+
+Changing `token` or `baseUrl` unmounts the old field and resets the component. Don't change them during submission. An unmounted component ignores late callbacks; retrieve purchase state from your backend if you don't know whether collection completed.
+
+### Style the CVC component
+
+Style the surrounding form through your `className`. Give the iframe container an explicit height:
+
+```css
+.purchase-cvc .credential-field {
+  margin-bottom: 16px;
+}
+.purchase-cvc .credential-label {
+  display: block;
+  margin-bottom: 8px;
+}
+.purchase-cvc .card-field {
+  height: 48px;
+  border: 1px solid #d9d0f5;
+  padding: 0 12px;
+}
+.purchase-cvc .card-field iframe {
+  display: block;
+  width: 100%;
+  height: 100%;
+  border: 0;
+}
+```
+
+| Class                                        | Element                                  |
+| -------------------------------------------- | ---------------------------------------- |
+| `card-cvc` / `credential-complete`           | Root in form / completion view           |
+| `credential-header`                          | Title, purchase summary, and description |
+| `credential-title`, `credential-description` | Headings and description text            |
+| `approval-summary`                           | Server-derived purchase summary          |
+| `credential-form`                            | Form                                     |
+| `credential-field`, `credential-label`       | Field wrapper and label                  |
+| `card-field`                                 | Secure hosted-field container            |
+| `credential-primary`, `credential-retry`     | Submit and initialization-retry buttons  |
+| `credential-error`                           | Fixed error message                      |
+
+Page CSS can't reach into the iframe. Use `fieldCss` for input styling, including nested selectors such as `&:focus`, `&.invalid.touched`, `&::placeholder`, media queries, and `@font-face`. Supply it before mounting; remount to change it.
+
+When your organization stores KERNEL cards in Evervault, the component renders Evervault's component for the CVC alone. Page CSS and `fieldCss` can't style it; pass `evervaultTheme`, which uses the same format as for [card capture](#evervault-card-fields). The `cvc` and `cvcPlaceholder` labels set its label and placeholder. The component posts the encrypted CVC to KERNEL with the same capability; neither your application nor KERNEL can decrypt it.
+
+Override these `labels` keys: `title`, `description`, `completeTitle`, `completeDescription`, `cvc`, `cvcPlaceholder`, `submit`, `submitting`, `loading`, `retry`, and `missingToken`. Set the title, descriptions, and completion copy to your application's wording; defaults use KERNEL's lowercase copy and mention KERNEL. Error messages are fixed.
+
+### Handle completion and expiry
+
+`onComplete` confirms CVC collection, not a merchant payment. Retrieve the purchase from your backend and inspect `state.status === "ready"` and `expires_at` before resuming checkout. Fill and **submit checkout before `expires_at`**.
+
+The unused collection capability lasts 30 minutes. After capture, the purchase expires at the temporary CVC alias deadline, **five minutes by default**. Repeated fill or collection doesn't extend that deadline. An expired alias-mode purchase requires a new purchase and fresh authorization; refreshing an enrollment token won't recover it.
+
+Submission times out after 60 seconds: the component hides the form, calls `onError('unconfirmed')`, and ignores late approval callbacks.
+
+If a dispatched submission has an unknown outcome, retrieve the existing purchase before taking any further action. Don't automatically recollect, create a second purchase, or repeat payment.
+
+### Handle CVC errors
+
+| Code               | Meaning                                                                                     | What to do                                                                              |
+| ------------------ | ------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------- |
+| `invalid`          | Field validation failed                                                                     | Correct the code and submit again                                                       |
+| `rate_limited`     | Too many attempts                                                                           | Wait, then retry                                                                        |
+| `network`          | View read or Collect initialization failed                                                  | Use the initialization retry button                                                     |
+| `expired`          | Purchase expired                                                                            | Create and authorize a new purchase                                                     |
+| `unavailable`      | Capability is invalid or purchase is no longer available                                    | Retrieve purchase state; obtain a new purchase if needed                                |
+| `invalid_response` | Purchase view couldn't be decoded safely                                                    | Stop and check your integration; keep the link for investigation                        |
+| `unconfirmed`      | A dispatched submission timed out, failed ambiguously, or returned an unrecognized response | Retrieve the existing purchase; don't automatically recollect or create another payment |
+
+The form is removed from use after `expired`, `unavailable`, `invalid_response`, or `unconfirmed`. The component doesn't resend CVC submissions on unmount or unload. A known field validation failure or definitive rate limit permits retry.
+
+## Security
+
+- serve your page over HTTPS with no-store and no-referrer policies.
+- treat `capture_token` and the CVC capability as secrets. deliver them only to the intended cardholder, and never put them in a path, query string, cookie, browser storage, logs, traces, or analytics. if you put one in a link, use a url fragment and clear it once entry completes or the capability is invalidated.
+- don't add native card or CVC inputs, card-data or raw-value callbacks, analytics, or session replay around the components. control scripts and dependencies that can modify the surrounding page.
+- raw card data stays in the secure hosted fields and the card vaulting provider's processing. your page and KERNEL never receive it. this isolated-field boundary doesn't certify your PCI scope or SAQ eligibility; confirm your integration's eligibility and script-security requirements with your acquirer or QSA.
+- for VGS cards, the hosted field submission origin is `https://js.verygoodvault.com`. for Evervault cards, the components post only Evervault ciphertext to the KERNEL API. no provider credentials or callback secrets belong in your frontend.

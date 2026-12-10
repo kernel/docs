@@ -1,0 +1,43 @@
+---
+title: "Pay with the User's Card"
+sidebarTitle: "Overview"
+description: "Let the end user save their own card with KERNEL once, then pay with it at any merchant"
+---
+
+the end user saves their own card with KERNEL once (`provider: "kernel"`), and your agent can then use it for browser purchases. KERNEL doesn't issue the card. KERNEL manages the card vault integration, so you don't need a separate provider account or configuration.
+
+## How it works
+
+1. **save the card.** create a KERNEL wallet and send the user a single-use enrollment link, on KERNEL's hosted page or [in your own ui](#hosted-page-or-your-own-ui). see [connect a card](/payments/users-card/pay-with-card#connect-a-card).
+2. **create a purchase bound to that card**, with the verified merchant, amount, and currency. see [make a purchase](/payments/users-card/pay-with-card#make-a-purchase).
+3. **authorize the purchase.** the user approves it when their card network requires it; see [how each purchase is approved](#how-each-purchase-is-approved).
+4. **fill the checkout and submit once.** KERNEL writes the card into the merchant's fields without your application or the agent seeing it. see [fill the checkout](/payments/users-card/pay-with-card#fill-the-checkout).
+5. **report the merchant outcome.** see [report the merchant outcome](/payments/users-card/pay-with-card#report-the-merchant-outcome).
+
+## How each purchase is approved
+
+for eligible cards, checkout receives a network token number, expiry, and one-time security code. the token represents the user's existing card; it isn't a newly issued disposable card. fill is restricted to the configured merchant's top-level origin.
+
+| network-token purchase | cardholder interaction |
+| --- | --- |
+| visa | requires `spec.merchant_country`; complete the returned `spend_approval` action, including any required verification |
+| supported mastercard | no hosted purchase approval |
+
+there's no general standing approval or spending-limit setting across these paths. your application must verify purchase details before authorization. complete any returned user action and fill before the purchase's `expires_at`.
+
+### Cards without network tokens
+
+fallback availability depends on the card and checkout. [contact support](/info/support) before building on this path.
+
+where supported, the cardholder enters a fresh security code for each purchase, on the hosted page or with [embedded CVC entry](/payments/users-card/embedded-card-entry#collect-a-cvc). fill writes aliases that KERNEL resolves to the stored card details at browser egress. this path doesn't issue a one-time network security code.
+
+the recorded amount and merchant details don't restrict outgoing payment requests. an expiry or payment window isn't a single-use guarantee. follow the returned actions and expiry; don't treat this path as a standing spending authorization.
+
+## Hosted page or your own UI
+
+by default, the user saves their card and enters any per-purchase security code on KERNEL-hosted pages opened from `action.url`. those pages need no frontend work. use [embedded card entry](/payments/users-card/embedded-card-entry) instead when:
+
+- you want card entry on your own domain, with your own layout, copy, and fonts
+- you don't want to send cardholders to a KERNEL-hosted page during onboarding or checkout
+
+Visa network-token approval always uses the KERNEL-hosted `spend_approval` page.

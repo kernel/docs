@@ -3,11 +3,9 @@ title: "Shop Pay"
 description: "use shop pay to approve a single-use card for a browser checkout"
 ---
 
-[shop pay](https://shop.app) connects a shopper's shop account through oauth and issues a single-use card for each purchase the shopper approves in shop. KERNEL's native integration handles the connection, token refresh, approval requests, and card storage through vault items. oauth credentials and card material use kms-backed envelope encryption.
+[shop pay](https://shop.app) connects a shopper's shop account through oauth and issues a single-use card for each purchase the shopper approves in shop.
 
-use KERNEL's [`fill` api](/vaults/fill) to inject the approved card into an attached browser without passing its values through your application's injection code or model context. you provide references and selectors; KERNEL returns outcomes, not the values.
-
-shop pay is the wallet provider, not the merchant's payment processor. the card works on any checkout with supported, uniquely selectable card inputs, so the merchant doesn't need to be on shopify. use shop pay on card-form checkouts. prefer a site's own agent checkout when one is available, and don't fall back to shop pay after another payment method fails. for the overall offering, see [payments on KERNEL](/payments/overview).
+the card works on any checkout with supported, uniquely selectable card inputs, so the merchant doesn't need to be on shopify. use shop pay on card-form checkouts. prefer a site's own agent checkout when one is available, and don't fall back to shop pay after another payment method fails. see the [wallet providers overview](/payments/wallet-providers/overview) for what KERNEL handles and how shop pay compares.
 
 ## Before you start
 
@@ -17,34 +15,7 @@ shop pay is the wallet provider, not the merchant's payment processor. the card 
 
 the shopper needs a shop account with a saved card. shop pay connects through KERNEL's shop app only, so there's no provider configuration to create.
 
-create a project-scoped client and vault. the examples below use these `kernel` and `vault` variables.
-
-<CodeGroup>
-
-```typescript TypeScript
-import Kernel from "@onkernel/sdk";
-
-const kernel = new Kernel({
-  projectID: process.env.KERNEL_PROJECT_ID!,
-  maxRetries: 0,
-});
-const vault = await kernel.vaults.upsert({ name: "user-12345" });
-```
-
-```python Python
-import os
-
-from kernel import Kernel
-
-kernel = Kernel(project_id=os.environ["KERNEL_PROJECT_ID"], max_retries=0)
-vault = kernel.vaults.upsert(name="user-12345")
-```
-
-```bash CLI
-kernel vaults create --name user-12345
-```
-
-</CodeGroup>
+the examples on this page use the `kernel` and `vault` variables from [set up a client and vault](/payments/overview#set-up-a-client-and-vault).
 
 ## Lifecycle
 

@@ -3,12 +3,9 @@ title: "Link by Stripe"
 description: "use link by stripe to approve a one-use payment credential for a browser checkout"
 ---
 
-[link by stripe](https://stripe.com/payments/link) connects a user's wallet through oauth and issues a payment credential for an approved purchase: a merchant-bound link pay token on supported stripe checkouts, or a single-use virtual card everywhere else. KERNEL inspects the checkout and chooses which one; you never choose or handle it. KERNEL's native integration handles wallet connection, token refresh, approval actions, and card storage through vault items. oauth credentials and card material use kms-backed envelope encryption.
+[link by stripe](https://stripe.com/payments/link) connects a user's wallet through oauth and issues a payment credential for an approved purchase: a merchant-bound link pay token on supported stripe checkouts, or a single-use virtual card everywhere else. KERNEL inspects the checkout and chooses which one; you never choose or handle it.
 
-use KERNEL's [`fill` api](/vaults/fill) to safely inject the approved card's values into an attached browser without passing them through your application's injection code or model context. you provide references and selectors; KERNEL returns outcomes, not the values. link supplies the card, while `fill` is a KERNEL operation shared with other supported vault items.
-
-link is the wallet provider, not the merchant's payment processor. a virtual card works on any checkout with supported, uniquely selectable card inputs, so the merchant's processor doesn't need to be stripe. a link pay token works only on stripe checkouts that expose link's agent payment tools; KERNEL detects them during authorization. for the overall offering, see [payments on KERNEL](/payments/overview).
-
+a virtual card works on any checkout with supported, uniquely selectable card inputs, so the merchant's processor doesn't need to be stripe. a link pay token works only on stripe checkouts that expose link's agent payment tools; KERNEL detects them during authorization. see the [wallet providers overview](/payments/wallet-providers/overview) for what KERNEL handles and how link compares.
 
 ## Before you start
 
@@ -16,39 +13,11 @@ link is the wallet provider, not the merchant's payment processor. a virtual car
   link currently supports only users with US phone numbers.
 </Note>
 
-create a project-scoped client and vault. the examples below use these `kernel` and `vault` variables.
-
-<CodeGroup>
-
-```typescript TypeScript
-import Kernel from "@onkernel/sdk";
-
-const kernel = new Kernel({
-  projectID: process.env.KERNEL_PROJECT_ID!,
-  maxRetries: 0,
-});
-const vault = await kernel.vaults.upsert({ name: "user-12345" });
-```
-
-```python Python
-import os
-
-from kernel import Kernel
-
-kernel = Kernel(project_id=os.environ["KERNEL_PROJECT_ID"], max_retries=0)
-vault = kernel.vaults.upsert(name="user-12345")
-```
-
-```bash CLI
-kernel vaults create --name user-12345
-```
-
-</CodeGroup>
+the examples on this page use the `kernel` and `vault` variables from [set up a client and vault](/payments/overview#set-up-a-client-and-vault).
 
 ## Choose an oauth client
 
-use KERNEL's oauth client by default. if you bring your own client, complete the
-setup below before following the shared payment lifecycle.
+skip this section if you use KERNEL's default oauth client. see [use your own provider credentials](/payments/provider-configurations) for when to bring your own.
 
 ### bring your own link oauth client
 
