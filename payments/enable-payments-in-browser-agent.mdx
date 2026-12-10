@@ -13,7 +13,7 @@ verify and approve each purchase before completing checkout.
 - have an existing browser agent. this guide adds payment handling, not navigation or reasoning.
 - choose a payment source in [choose how to pay](/payments/payment-options), then follow its page for the code in step 4.
 - install a KERNEL sdk with the `vaults` resource. set `KERNEL_API_KEY` and `KERNEL_PROJECT_ID` in your controller.
-- use a low-value checkout you control. paying with the user's own card is live-only, and `fill` writes only on the origin of the purchase's `merchant_url`, so you need the top-level checkout page's url and verified field selectors for the card inputs. link is live-only and requires an https merchant origin. on stripe checkouts that support link pay tokens, KERNEL fills the payment without field selectors; elsewhere you need verified field selectors for the virtual card. agentcard requires a [native processor adapter](/payments/wallet-providers/overview#checkout-and-processor-coverage); the processor doesn't need to be stripe.
+- use a low-value checkout you control. paying with the user's own card is live-only, and `fill` writes only on the origin of the purchase's `merchant_url`, so you need the top-level checkout page's url and verified field selectors for the card inputs. link by stripe is live-only and requires an https merchant origin. on stripe checkouts that support link pay tokens, KERNEL fills the payment without field selectors; elsewhere you need verified field selectors for the virtual card. agentcard requires a [native processor adapter](/payments/wallet-providers/overview#checkout-and-processor-coverage); the processor doesn't need to be stripe.
 - for agentcard, set `AGENTCARD_MODE` in your controller and verify it against the credential's mode. customer-owned configs expose `test_mode` (`true` means sandbox); for KERNEL-managed credentials, confirm the deployment's mode. stop if the mode is unknown or mismatched.
 - identify how you'll read the merchant's trusted order record. you need it to confirm a matching paid order. deterministic checkout data can verify purchase details before submission, but without the order record afterward, the result remains indeterminate.
 
@@ -231,10 +231,11 @@ the code for each step lives on the payment source's page:
 | [shop pay](/payments/wallet-providers/shop-pay) | [create and authorize a card item](/payments/wallet-providers/shop-pay#create-and-authorize-a-card-item) | [fill the checkout](/payments/wallet-providers/shop-pay#fill-the-checkout) | [report the outcome](/payments/wallet-providers/shop-pay#report-the-outcome) |
 | [agentcard](/payments/wallet-providers/agentcard) | [create a card item](/payments/wallet-providers/agentcard#create-a-card-item); don't invoke `authorize`, because authorization starts when checkout submits the aliases | give the agent the aliases, and [run checkout and observation concurrently](/payments/wallet-providers/agentcard#run-checkout-and-observation-concurrently) | [handle checkout approval](/payments/wallet-providers/agentcard#handle-checkout-approval) |
 
-for the user's own card and agentcard, start any approval observer before the
-agent submits checkout. KERNEL holds the request or the card until the user
-approves, and the action url must reach the user through your controller, never
-the agent.
+for the user's own card, approval finishes during `authorize`, before `fill`
+appears, so there's nothing to wait for when the agent submits checkout. for
+agentcard, start the approval observer before the agent submits checkout: KERNEL
+holds the checkout request until the user approves it. in both cases, any action
+url must reach the user through your controller, never the agent.
 
 <a id="link-invoke-fill" />
 <a id="5-keep-agentcard-approval-and-observation-outside-the-agent" />

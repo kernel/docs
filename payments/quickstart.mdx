@@ -114,14 +114,25 @@ const authorized = await kernel.vaults.items.performOperation("notebook-order", 
 });
 // if authorized.action is set (spend_approval), show authorized.action.url to the user
 
-// wait for approval, until fill is advertised
+// wait while approval is pending, and briefly while a ready purchase routes; stop on any other status
 let card = await kernel.vaults.items.retrieve("notebook-order", { id_or_name: vault.id });
-for (let attempt = 0; attempt < 5; attempt++) {
-  if (card.type === "card" && card.available_operations.some(({ type }) => type === "fill")) break;
-  card = await kernel.vaults.items.retrieve("notebook-order", { id_or_name: vault.id, wait: 60 });
+let readyPolls = 0;
+while (card.type === "card") {
+  const hasFill = card.available_operations.some(({ type }) => type === "fill");
+  const waitingForRoute = card.state.status === "ready" && !hasFill && readyPolls < 3;
+  if (card.state.status !== "pending_authorization" && !waitingForRoute) break;
+  if (waitingForRoute) readyPolls += 1;
+  card = await kernel.vaults.items.retrieve("notebook-order", {
+    id_or_name: vault.id,
+    wait: waitingForRoute ? 10 : 60,
+  });
 }
-if (card.type !== "card" || !card.available_operations.some(({ type }) => type === "fill")) {
-  throw new Error("purchase isn't ready to fill");
+if (
+  card.type !== "card" ||
+  card.state.status !== "ready" ||
+  !card.available_operations.some(({ type }) => type === "fill")
+) {
+  throw new Error(`purchase isn't ready to fill (${card.type === "card" ? card.state.status : card.type})`);
 }
 ```
 
@@ -150,21 +161,31 @@ card = kernel.vaults.items.perform_operation(
 )
 # if card.action is set (spend_approval), show card.action.url to the user
 
-# wait for approval, until fill is advertised
-def can_fill(item):
-    return item.type == "card" and any(op.type == "fill" for op in item.available_operations)
-
-for _ in range(5):
-    if can_fill(card):
+# wait while approval is pending, and briefly while a ready purchase routes; stop on any other status
+ready_polls = 0
+while card.type == "card":
+    has_fill = any(op.type == "fill" for op in card.available_operations)
+    waiting_for_route = card.state.status == "ready" and not has_fill and ready_polls < 3
+    if card.state.status != "pending_authorization" and not waiting_for_route:
         break
-    card = kernel.vaults.items.retrieve("notebook-order", id_or_name=vault.id, wait=60)
-if not can_fill(card):
-    raise RuntimeError("purchase isn't ready to fill")
+    if waiting_for_route:
+        ready_polls += 1
+    card = kernel.vaults.items.retrieve(
+        "notebook-order",
+        id_or_name=vault.id,
+        wait=10 if waiting_for_route else 60,
+    )
+if (
+    card.type != "card"
+    or card.state.status != "ready"
+    or not any(op.type == "fill" for op in card.available_operations)
+):
+    raise RuntimeError(f"purchase isn't ready to fill ({card.state.status})")
 ```
 
 </CodeGroup>
 
-when `fill` appears, open the payment step. if the card form is already open, reload it with the browser cache disabled first, so KERNEL can route the checkout correctly. see [make a purchase](/payments/users-card/pay-with-card#make-a-purchase) for the full wait logic and network-specific approval.
+when `fill` appears, open the payment step. if the card form is already open, reload it with the browser cache disabled first, so KERNEL can route the checkout correctly. if the purchase stops in another status, such as `declined` or `recovery_required`, don't retry it; see [make a purchase](/payments/users-card/pay-with-card#make-a-purchase) for what each status means.
 
 ## 4. Fill the checkout and submit once
 
