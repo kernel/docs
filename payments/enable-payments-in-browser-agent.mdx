@@ -1,5 +1,6 @@
 ---
 title: "Enable Payments in a Browser Agent"
+sidebarTitle: "End-to-End Guide"
 description: "connect a wallet, approve a purchase, and complete checkout with your browser agent"
 ---
 
@@ -10,15 +11,15 @@ verify and approve each purchase before completing checkout.
 ## Before you start
 
 - have an existing browser agent. this guide adds payment handling, not navigation or reasoning.
-- choose a wallet integration from the [wallet overview](/integrations/wallets/overview), then follow its tab below. for shop pay, follow the [shop pay guide](/integrations/wallets/shop-pay), which uses the same controller pattern.
+- choose a wallet integration from the [wallet overview](/payments/payment-options), then follow its tab below. for shop pay, follow the [shop pay guide](/payments/shop-pay), which uses the same controller pattern.
 - install a KERNEL sdk with the `vaults` resource. set `KERNEL_API_KEY` and `KERNEL_PROJECT_ID` in your controller.
-- use a low-value checkout you control. paying with the user's own card is live-only, and `fill` writes only on the origin of the purchase's `merchant_url`, so you need the top-level checkout page's url and verified field selectors for the card inputs. link is live-only and requires an https merchant origin. on stripe checkouts that support link pay tokens, KERNEL fills the payment without field selectors; elsewhere you need verified field selectors for the virtual card. agentcard requires a [native processor adapter](/integrations/wallets/overview#checkout-and-processor-coverage); the processor doesn't need to be stripe.
+- use a low-value checkout you control. paying with the user's own card is live-only, and `fill` writes only on the origin of the purchase's `merchant_url`, so you need the top-level checkout page's url and verified field selectors for the card inputs. link is live-only and requires an https merchant origin. on stripe checkouts that support link pay tokens, KERNEL fills the payment without field selectors; elsewhere you need verified field selectors for the virtual card. agentcard requires a [native processor adapter](/payments/payment-options#checkout-and-processor-coverage); the processor doesn't need to be stripe.
 - for agentcard, set `AGENTCARD_MODE` in your controller and verify it against the credential's mode. customer-owned configs expose `test_mode` (`true` means sandbox); for KERNEL-managed credentials, confirm the deployment's mode. stop if the mode is unknown or mismatched.
 - identify how you'll read the merchant's trusted order record. you need it to confirm a matching paid order. deterministic checkout data can verify purchase details before submission, but without the order record afterward, the result remains indeterminate.
 
 use KERNEL-managed credentials by default. optional client setup belongs in your
-controller: see [link](/integrations/wallets/stripe-link#bring-your-own-link-oauth-client)
-or [agentcard](/integrations/wallets/agentcard#bring-your-own-agentcard-oauth-client).
+controller: see [link](/payments/stripe-link#bring-your-own-link-oauth-client)
+or [agentcard](/payments/agentcard#bring-your-own-agentcard-oauth-client).
 
 ### Roles and resources
 
@@ -97,8 +98,8 @@ deleting a wallet invalidates its dependent card items; use an explicit
 remove-and-replace flow instead of adding a second wallet.
 
 1. let the user select a provider that doesn't already have a wallet in the vault.
-2. create the wallet item through your controller, following the [pay with card setup](/integrations/wallets/pay-with-card#connect-a-card), [link setup](/integrations/wallets/stripe-link), or [agentcard setup](/integrations/wallets/agentcard).
-3. present the returned action using the authenticated flow below. the user connects or enrolls their real payment method with the provider. a KERNEL wallet is `connected` as soon as you create it and returns no action; invoke [`add_payment_method`](/integrations/wallets/pay-with-card#connect-a-card) and present the payment method's `card_enrollment` action instead.
+2. create the wallet item through your controller, following the [user's card setup](/payments/pay-with-card#connect-a-card), [link setup](/payments/stripe-link), or [agentcard setup](/payments/agentcard).
+3. present the returned action using the authenticated flow below. the user connects or enrolls their real payment method with the provider. a KERNEL wallet is `connected` as soon as you create it and returns no action; invoke [`add_payment_method`](/payments/pay-with-card#connect-a-card) and present the payment method's `card_enrollment` action instead.
 4. wait for the wallet's status to become `connected` before preparing a purchase. for a KERNEL wallet, wait until the card's payment method is `active` and eligible to pay.
 
 ### Present hosted actions in your application
@@ -225,8 +226,8 @@ pass `browser_id` (and no `page_url`) to `authorize` to name the attached browse
 
 when a card pays through a card vault's proxy (such as an alias card where the cardholder enters a fresh CVC), KERNEL uses `browser_id` to route that browser through the proxy as soon as the card becomes `ready` — before `fill` runs. this matters on merchants whose card form encrypts card details in the browser: the proxy must intercept the payment widget script and public key when the form loads. wait until `fill` appears in `available_operations`, then open the payment step. if the form is already open, reload the page with the browser cache disabled before calling `fill` (otherwise a cached script can skip proxy interception). authorize close to checkout because the one-time security code and alias payment window expire shortly after issuance.
 
-1. [create a `card` item](/integrations/wallets/pay-with-card#make-a-purchase) named `notebook-order` from the verified purchase. set `payment_method_id` to the `id` of an `active`, eligible card from the wallet's [`payment_methods` expansion](/integrations/wallets/pay-with-card#list-payment-methods). set `merchant_url` to the top-level checkout page's url. `fill` writes only on that url's exact origin, so a checkout hosted on another domain needs that domain's url. visa cards also require `merchant_country`. `card` items with `provider: "kernel"` can't be updated; to change the purchase, delete the item and create a new one.
-2. require `authorize` in `available_operations` and invoke it with `browser_id` (no `page_url`), then present any returned `spend_approval` action through your controller. visa cards use it for the cardholder's approval, and [cards without network tokens](/integrations/wallets/pay-with-card#make-a-purchase) use it to collect a fresh security code. supported mastercard cards return no action.
+1. [create a `card` item](/payments/pay-with-card#make-a-purchase) named `notebook-order` from the verified purchase. set `payment_method_id` to the `id` of an `active`, eligible card from the wallet's [`payment_methods` expansion](/payments/pay-with-card#list-payment-methods). set `merchant_url` to the top-level checkout page's url. `fill` writes only on that url's exact origin, so a checkout hosted on another domain needs that domain's url. visa cards also require `merchant_country`. `card` items with `provider: "kernel"` can't be updated; to change the purchase, delete the item and create a new one.
+2. require `authorize` in `available_operations` and invoke it with `browser_id` (no `page_url`), then present any returned `spend_approval` action through your controller. visa cards use it for the cardholder's approval, and [cards without network tokens](/payments/pay-with-card#make-a-purchase) use it to collect a fresh security code. supported mastercard cards return no action.
 3. wait until `fill` appears in `available_operations`, then open the payment step (if the form is already open, reload the page with the browser cache disabled before calling `fill`). a `wait` read holds for at most 60 seconds, so keep retrieving while `state.status` is `pending_authorization`, or briefly while `ready` with `funding_status: "available"` as early proxy routing finishes; the cardholder has up to 30 minutes to use the approval link.
 
 <CodeGroup>
@@ -531,8 +532,8 @@ succeeded and isn't a substitute for the merchant's order record.
 #### Prepare and authorize the card
 
 1. list the wallet's payment methods and let the user select one.
-2. with the browser on the final checkout page, [create a link card item](/integrations/wallets/stripe-link#create-and-authorize-a-card-item) named `notebook-order` from the verified purchase and selected method.
-3. require `authorize` in `available_operations` and invoke it with the browser's `browser_id` and the checkout's exact current `page_url`. KERNEL inspects the checkout and chooses a [link pay token or a virtual card](/integrations/wallets/stripe-link#link-pay-tokens-and-virtual-cards). present any returned action through your controller.
+2. with the browser on the final checkout page, [create a link card item](/payments/stripe-link#create-and-authorize-a-card-item) named `notebook-order` from the verified purchase and selected method.
+3. require `authorize` in `available_operations` and invoke it with the browser's `browser_id` and the checkout's exact current `page_url`. KERNEL inspects the checkout and chooses a [link pay token or a virtual card](/payments/stripe-link#link-pay-tokens-and-virtual-cards). present any returned action through your controller.
 4. wait for the card to become `ready`, then require `fill` immediately before use and follow its description. link cards never expose `state.aliases`.
 
 <CodeGroup>
@@ -574,14 +575,14 @@ your controller must authorize the destination and selectors before disclosure.
 `checkoutURL` / `checkout_url` is the browser's exact current top-level https url,
 including query and fragment. it must be on the origin of the checkout page you
 authorized at. no playwright page object is required. see
-[field requirements](/integrations/wallets/stripe-link#fill-the-checkout).
+[field requirements](/payments/stripe-link#fill-the-checkout).
 
 if the card's `fill` description says to omit fields, KERNEL delivered a link pay
 token: send only `browser_id` and `page_url`, as in
-[fill a link pay token](/integrations/wallets/stripe-link#fill-a-link-pay-token).
+[fill a link pay token](/payments/stripe-link#fill-a-link-pay-token).
 the example below is for a virtual card.
 
-`fill` supports stored [billing fields](/integrations/wallets/stripe-link#map-card-fields-to-inputs)
+`fill` supports stored [billing fields](/payments/stripe-link#map-card-fields-to-inputs)
 as well as card fields. requesting an absent value returns `field_unavailable`
 before any writes.
 
@@ -650,7 +651,7 @@ retain each result's zero-based `index`, `status`, and optional `error_code`.
 the outcome is uncertain. `fill` never submits, so a retry is safe. retry only
 after checking the page, and never in an automatic loop. don't switch to
 aliases. see the
-[`fill` outcome contract](/vaults/fill#handle-the-outcome) for details and [link checkout](/integrations/wallets/stripe-link#fill-the-checkout)
+[`fill` outcome contract](/vaults/fill#handle-the-outcome) for details and [link checkout](/payments/stripe-link#fill-the-checkout)
 for the cli equivalent.
 
 only continue on `completed`. inspect the checkout without reading card values
@@ -667,7 +668,7 @@ single-use card semantics are separate from item state.
 aliases are placeholder card values resolved during provider handoff. the agent
 enters them instead of real card details, which stay outside the browser.
 
-[create an agentcard item](/integrations/wallets/agentcard) named `notebook-order`
+[create an agentcard item](/payments/agentcard) named `notebook-order`
 from the verified purchase, or reuse a ready item and update its specification
 when the api permits. pin an enrolled card with `card_id`, or let the user choose
 during approval. don't invoke `authorize`: authorization starts after the browser

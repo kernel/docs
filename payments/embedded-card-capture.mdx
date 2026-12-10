@@ -3,7 +3,7 @@ title: "Embedded Card Capture"
 description: "Collect a card for a KERNEL wallet on your own branded page"
 ---
 
-a [KERNEL wallet](/integrations/wallets/pay-with-card) (`provider: "kernel"`) collects each card through the `card_enrollment` action that `add_payment_method` returns. by default, `action.url` opens a KERNEL-hosted page on `vault.kernel.sh`. to keep card entry inside your own application, render [`@onkernel/vault-react`](https://www.npmjs.com/package/@onkernel/vault-react)'s `KernelCardCapture` component on your page and style it to match your brand.
+a [KERNEL wallet](/payments/pay-with-card) (`provider: "kernel"`) collects each card through the `card_enrollment` action that `add_payment_method` returns. by default, `action.url` opens a KERNEL-hosted page on `vault.kernel.sh`. to keep card entry inside your own application, render [`@onkernel/vault-react`](https://www.npmjs.com/package/@onkernel/vault-react)'s `KernelCardCapture` component on your page and style it to match your brand.
 
 card number, expiry, and cvc are entered in secure hosted fields and sent directly to KERNEL's card vaulting provider from the cardholder's browser. your page, your servers, and KERNEL never receive the card number. KERNEL receives only a card reference and the cardholder's email, then enrolls the card for network tokens.
 
@@ -16,7 +16,7 @@ use `action.url` instead when a hosted page is acceptable. it needs no frontend 
 
 <Note>
   card enrollment and [per-purchase CVC
-  collection](/integrations/wallets/embedded-card-cvc) are embeddable.
+  collection](/payments/embedded-card-cvc) are embeddable.
   alias-mode purchases on any card network require fresh CVC collection, either
   embedded or through the hosted fallback. Visa network-token authentication
   still uses the KERNEL-hosted `spend_approval` page with its own iframe and
@@ -37,7 +37,7 @@ the package requires react 18 or later and ships no styles. use 0.5.0 or later: 
 
 read `capture_token` from a `card_enrollment` action in your authenticated backend. the token is a secret capability for one card enrollment, not an api key.
 
-a new KERNEL wallet is `connected` with no card and no action. invoke [`add_payment_method`](/integrations/wallets/pay-with-card#connect-a-card) for each card, then read `payment_method.action.capture_token` from the result.
+a new KERNEL wallet is `connected` with no card and no action. invoke [`add_payment_method`](/payments/pay-with-card#connect-a-card) for each card, then read `payment_method.action.capture_token` from the result.
 
 <CodeGroup>
 
@@ -88,7 +88,7 @@ if added.type == "add_payment_method" and added.payment_method.action is not Non
 
 the new payment method starts in `pending_enrollment`. after the cardholder adds a card, it becomes `active`.
 
-a wallet created before cards were payment methods might still have a default card, `card`, waiting for enrollment. its `card_enrollment` action, with its `capture_token`, is on that method in the wallet's [`payment_methods` expansion](/integrations/wallets/pay-with-card#list-payment-methods), not on the wallet.
+a wallet created before cards were payment methods might still have a default card, `card`, waiting for enrollment. its `card_enrollment` action, with its `capture_token`, is on that method in the wallet's [`payment_methods` expansion](/payments/pay-with-card#list-payment-methods), not on the wallet.
 
 ## Render the component
 
