@@ -18,6 +18,18 @@ agentcard uses an integration-specific alternative: the agent enters non-sensiti
 - **observe the attempt.** inspect value-free operation outcomes and item events, then reconcile with the merchant's order record. a completed fill or approval is not proof of payment.
 
 
+## Payment sources and wallets
+
+a payment source is where the card comes from. KERNEL doesn't issue cards: every purchase uses a card that belongs to the end user or to you. a wallet is the vault item that connects one payment source to a vault.
+
+| payment source | where the card comes from | who approves each purchase |
+| --- | --- | --- |
+| [the user's own card](/payments/pay-with-card) | the user saves it with KERNEL once (`provider: "kernel"`) | the user, through KERNEL's approval step when the card network requires one |
+| a wallet provider | the user's [link](/payments/stripe-link), [shop pay](/payments/shop-pay), or [agentcard](/payments/agentcard) account | the user, through the wallet provider |
+| cards you already hold | your backend, a card issuer, or your own vgs vault | you |
+
+see [choose how to pay](/payments/payment-options) for the full comparison, including environments and requirements.
+
 ## How payments work
 
 1. create a vault for the user or task.
@@ -26,8 +38,6 @@ agentcard uses an integration-specific alternative: the agent enters non-sensiti
 4. create a card item for the verified, user-confirmed purchase. complete the provider's required preparation and approval. paying with the user's own card requires authorization before checkout; for eligible cards, KERNEL fills a network token with a one-time security code. link authorizes at the checkout page and issues a merchant-bound link pay token on supported stripe checkouts or a single-use virtual card elsewhere. shop pay authorizes at the checkout page and issues a single-use card once the shopper approves in shop. agentcard can reuse a card item with separate approval for each checkout. a [single-use card](/payments/single-use-cards) whose details you supply is ready to fill as soon as you create it. with your own vgs vault, authorization reads the card's aliases from your vault and returns a ready card with no cardholder action.
 5. invoke KERNEL's advertised `fill` operation to inject payment fields without supplying their values, then inspect the outcomes before submitting. for agentcard's alias-based flow, enter aliases and keep a trusted approval observer running while the checkout request is held.
 6. submit checkout once, complete any remaining provider-hosted approval, and reconcile with the merchant's order state. for shop pay, report the outcome with `confirm_transaction`. fill or approval alone is not payment success.
-
-a payment source is where the card comes from: the user's own card saved with KERNEL, a wallet provider such as link, shop pay, or agentcard, or cards you already hold. see [choose how to pay](/payments/payment-options) to compare them. a wallet is the vault item that connects one payment source to a vault.
 
 `wallet` and `card` are vault item types. the wallet supplies the provider connection; the card represents payment material and its authorization state. where enabled for your organization, link and KERNEL purchases can also be `payment_request` items, which work like card items; agentcard purchases are always `card` items. retrieve the item and check `available_operations` before invoking an operation. don't assume every item supports `fill`.
 
