@@ -3,14 +3,21 @@ title: "Save and Use a Card"
 description: "Save a user's card to a KERNEL wallet, manage their cards, and pay with one"
 ---
 
-this page shows how to save a user's card with `provider: "kernel"`, manage their cards, and pay with one. see the [overview](/payments/users-card/overview) for how purchases are approved and when to embed card entry.
+this page shows how to save a user's card with `provider: "kernel"`, manage their saved cards, and pay with one. see the [overview](/payments/users-card/overview) for how purchases are approved and when to embed card entry.
 
-## Connect a card
+two terms on this page sound alike:
+
+- a **payment method** is a card the user saved to their wallet. a wallet can hold several.
+- a **purchase** is a vault item of type `card` that you create for one checkout. it's bound to one payment method, which funds it.
+
+<a id="connect-a-card" />
+
+## Save a card
 
 1. create a [vault](/vaults/overview) and a `wallet` item with `spec.provider: "kernel"`. the wallet is `connected` right away, with no cards and no `action`. `connected` means the wallet exists, not that it can pay.
 2. invoke the wallet's `add_payment_method` operation. it returns a payment method in `pending_enrollment` with a single-use `card_enrollment` action that expires after 30 minutes.
-3. open the action's `url` for the cardholder in your trusted ui. the hosted page collects their card and email. for card entry on your own domain, pass the action's `capture_token` to [embedded card capture](/payments/users-card/embedded-card-entry) instead.
-4. retrieve the wallet with the `payment_methods` expansion. the card is ready to pay when its method is `active` and `capabilities.single_use_card.eligible` is `true`.
+3. open the action's `url` for the cardholder in your trusted ui. the hosted page collects their card and email. for card entry on your own domain, pass the action's `capture_token` to [embedded card entry](/payments/users-card/embedded-card-entry#capture-a-card) instead.
+4. retrieve the wallet with the `payment_methods` expansion. the card can pay once its payment method is `active` and `capabilities.single_use_card.eligible` is `true`.
 
 <CodeGroup>
 
@@ -75,15 +82,15 @@ kernel vaults wallets payment-methods user-12345 card-wallet
 
 </CodeGroup>
 
-a connected wallet advertises `add_payment_method` and, once it holds a card, `remove_payment_method` in `available_operations`. invoke them only when they're advertised.
+share `action.url` privately with the cardholder, for example on an authenticated page in your application. the url grants this one enrollment, so don't send it to the agent, log it, or share it with anyone else. if enrollment fails, the cardholder can try another card on the same link until it expires. when a link expires, call `add_payment_method` again for a new one; the wallet's other cards aren't affected.
 
-share `action.url` privately with the cardholder, for example on an authenticated page in your application. the url is a capability for this one enrollment: don't send it to the agent, log it, or share it with anyone else. if enrollment fails, the link accepts another card until it expires. an expired link doesn't affect the wallet's other cards; call `add_payment_method` again for a new link.
+a connected wallet advertises `add_payment_method` and, once it holds a card, `remove_payment_method` in `available_operations`. invoke them only when they're advertised.
 
 card details go directly to KERNEL's card vaulting provider through secure hosted fields. KERNEL receives a card reference and metadata rather than the original card number. request security and compliance artifacts through [KERNEL's trust center](/info/trust-center).
 
 ## Manage cards
 
-a wallet can hold several cards. each card is a payment method scoped to its wallet: call `add_payment_method` once per card, as in [connect a card](#connect-a-card). each call creates a separate enrollment link for one card.
+a wallet can hold several payment methods. call `add_payment_method` once per card, as in [save a card](#connect-a-card); each call creates a separate enrollment link for one card.
 
 a wallet holds at most 10 payment methods, including pending ones, and at most 3 open enrollment links. at either limit, the wallet stops advertising `add_payment_method`, and invoking it returns `409` with the reason. remove a card or let an open link expire before adding another.
 
@@ -142,9 +149,11 @@ for method in methods:
 | `removal_pending` | removal started but its outcome is unknown | retry `remove_payment_method` later |
 | `recovery_required` | the enrollment outcome is unknown, or the stored card can't be read | check `status_reason`: remove a method with an unknown enrollment outcome; [contact support](/info/support) for a card that can't be read, since removal returns `409` |
 
-a method that isn't `active` is never eligible to pay. `is_default` is `true` only for the default card `card`; new wallets have no default card.
+a payment method that isn't `active` is never eligible to pay.
 
-a wallet created before cards were payment methods keeps its first card as the default payment method, with the id `card`, and can add more cards. if that card's enrollment is still pending, its `card_enrollment` action is on the method in the `payment_methods` expansion, not on the wallet.
+<Note>
+  **wallets created before a wallet could hold several cards** keep their first card as a default payment method with the id `card`. it's the only method with `is_default: true`, and the wallet can still add more cards. if its enrollment is still pending, its `card_enrollment` action is on that method in the `payment_methods` expansion, not on the wallet. a purchase on such a wallet that omits `payment_method_id` uses this default card and never falls back to another card, and purchases created before cards could be selected report `card` as their payment method. new wallets have no default card.
+</Note>
 
 ### Remove a card
 
@@ -187,11 +196,13 @@ removal isn't proof that a payment didn't happen. reconcile any purchase with th
 ## Make a purchase
 
 1. attach the vault when you [create the browser](/vaults/overview#scope-and-attachment).
-2. create a `card` item for the purchase, referencing the wallet and the merchant, amount, and currency, and set `spec.payment_method_id` to the `id` of the card that pays. visa cards also require `merchant_country`, the merchant's two-letter country code. the purchase is bound to that card; see [choose a card for a purchase](#choose-a-card-for-a-purchase).
-3. invoke the advertised `authorize` operation with `browser_id` (no `page_url`) to name the attached browser that will pay, and complete any returned user action. keep action urls in your trusted user interface, outside the agent's context.
-4. wait until `fill` appears in `available_operations`, then open the payment step. if the form is already open, reload the page with the browser cache disabled before calling `fill`. then [fill the checkout](/vaults/fill), submit once, and verify the merchant's order record. a completed fill isn't proof of payment.
+2. create the purchase, a `card` item that references the wallet and the merchant, amount, and currency. set `spec.payment_method_id` to the `id` of the payment method that pays. visa cards also require `merchant_country`, the merchant's two-letter country code. the purchase is bound to that card; see [choose a card for a purchase](#choose-a-card-for-a-purchase).
+3. invoke the advertised `authorize` operation with `browser_id` to name the attached browser that will pay. `page_url` isn't accepted. show any returned action to the cardholder in your trusted ui, outside the agent's context; see [how each purchase is approved](/payments/users-card/overview#how-each-purchase-is-approved).
+4. wait until `fill` appears in `available_operations`, then open the payment step. if the form is already open, reload the page with the browser cache disabled before calling `fill`. then [fill the checkout](#fill-the-checkout), submit once, and verify the merchant's order record. a completed fill isn't proof of payment.
 
-the examples create and authorize a card for 23.06 usd. `browser_id` is optional on `authorize`, and `page_url` isn't accepted. passing `browser_id` lets KERNEL route alias-mode cards (where the cardholder enters a fresh CVC) through the card vault's proxy as soon as the card is ready, instead of waiting until the first `fill`. on merchants whose card form encrypts card details in the browser, the proxy must intercept the payment widget script and public key when the form loads — so wait until `fill` appears in `available_operations`, then open the payment step (or reload the page with the browser cache disabled before calling `fill` if the form is already open).
+the examples create and authorize a purchase for 23.06 usd.
+
+`browser_id` is optional, but pass it. for [cards without network tokens](/payments/users-card/overview#cards-without-network-tokens), it lets KERNEL route the browser through the card vault's proxy as soon as the purchase is ready, instead of at the first `fill`. that's why step 4 waits for `fill` before opening the payment step: on merchants whose card form encrypts card details in the browser, the proxy has to intercept the payment script and public key while the form loads.
 
 <CodeGroup>
 
@@ -321,28 +332,30 @@ kernel vaults items get user-12345 notebook-order --wait 60 -o json
 
 </CodeGroup>
 
-run the cli's `--open` only in your controller or a human-operated terminal, and
-keep its output outside the agent. repeat the `get` while `state.status` is
-`pending_authorization`.
+if authorization doesn't reach `ready`, stop:
 
-`declined` means the card network refused to issue a code. stop; KERNEL never
-approves the purchase again on its own, so the cardholder must approve a new
-purchase. for `recovery_required`, stop and follow
-[payment actions and recovery](/payments/overview#payment-actions-and-recovery).
+| `state.status` | meaning | what to do |
+| --- | --- | --- |
+| `declined` | the card network refused to issue a code | KERNEL never approves the purchase again on its own; the cardholder must approve a new purchase |
+| `recovery_required` | the outcome is unresolved | follow [payment actions and recovery](/payments/overview#payment-actions-and-recovery) |
 
-how the cardholder approves depends on the card network; see [how each purchase is approved](/payments/users-card/overview#how-each-purchase-is-approved).
+in the cli, repeat the `get` while `state.status` is `pending_authorization`. run `--open` only in your controller or a human-operated terminal, and keep its output away from the agent.
+
+### Choose a card for a purchase
+
+pass the chosen payment method's `id` as `spec.payment_method_id` when you create a purchase. the purchase is bound to that card from then on: an update that changes the card or wallet returns `409`. to pay with a different card, create a new purchase.
+
+new wallets have no default card, so creating a purchase without `payment_method_id` returns `400`.
+
+a purchase can also be a `payment_request` item, where [support](/info/support) has enabled them for your organization. it takes the same spec and supports the same operations as a `card` item, including `authorize`, `fill`, and `confirm_transaction`. its `payment_method_id` is required and must name an `active` payment method that's eligible to pay, and updates must set `type: "payment_request"`. neither type is deprecated.
 
 ### Fill the checkout
 
-for eligible cards, `fill` writes a network token number, its expiry, and a
-one-time security code. `checkoutURL` / `checkout_url` is the browser's exact
-current top-level https url, including query and fragment, on the origin of
-`merchant_url`. a page on another origin returns `403` with `destination_denied`
-before any writes. payment inputs inside processor iframes are supported.
+for cards with a network token, `fill` writes the token number, its expiry, and a one-time security code. for cards without one, it writes aliases that KERNEL swaps for the real card details as the request leaves the browser.
 
-cards collected through KERNEL have no stored billing details. requesting a `billing_*` field
-returns `field_unavailable` before any writes, so enter billing details from
-the user's approved data instead.
+- `checkoutURL` / `checkout_url` is the browser's exact current top-level https url, including query and fragment. it must be on the origin of `merchant_url`; a page on another origin returns `403` with `destination_denied` before any writes.
+- payment inputs inside processor iframes are supported.
+- saved cards have no billing details. requesting a `billing_*` field returns `field_unavailable` before any writes, so enter billing details from the user's approved data instead.
 
 <CodeGroup>
 
@@ -404,26 +417,15 @@ if result.status != "completed":
 
 </CodeGroup>
 
-for separate month and year inputs, bind `exp_month` (`MM`) and `exp_year`
-(`YYYY`) instead of `expiration`. request only fields that are currently
-visible. if a completed fill reveals another field, make a separate fill with
-only the new field.
+for separate month and year inputs, bind `exp_month` (`MM`) and `exp_year` (`YYYY`) instead of `expiration`. request only fields that are visible now; if a completed fill reveals another field, fill that field separately.
 
-handle the per-field outcomes as in the [`fill` outcome contract](/vaults/fill#handle-the-outcome):
-`fill` never submits, so a retry is safe. retry only after checking the page,
-and never in an automatic loop.
+handle the per-field outcomes as in the [`fill` outcome contract](/vaults/fill#handle-the-outcome). `fill` never submits, so a retry is safe, but retry only after checking the page, and never in an automatic loop.
 
-only continue on `completed`. complete the remaining customer fields and
-disclosures, then submit once, promptly: the one-time security code expires.
-verify the outcome against the merchant's order record, as in [verify the outcome](/payments/enable-payments-in-browser-agent#verify-the-outcome).
+continue only on `completed`. complete the remaining customer fields and disclosures, then submit once, promptly, because the one-time security code expires. then [verify the outcome](/payments/enable-payments-in-browser-agent#verify-the-outcome) against the merchant's order record.
 
 ### Report the merchant outcome
 
-after the merchant's order record shows a definitive outcome, report it once
-with `confirm_transaction` when the card advertises it. report the amount the
-merchant charged, in minor units, its currency as an uppercase code such as
-`USD`, and the time you observed the outcome. don't report an outcome you
-couldn't verify, and don't repeat a report whose response was lost. `waitForMerchantResolution` represents your order backend, and `verifiedPurchase` is the frozen purchase from [verify and confirm the purchase](/payments/enable-payments-in-browser-agent#2-verify-and-confirm-the-purchase).
+once the merchant's order record shows a definitive outcome, report it once with `confirm_transaction`, if the purchase advertises it. include the amount the merchant charged in minor units, the currency as an uppercase code such as `USD`, and the time you observed the outcome. don't report an outcome you couldn't verify, and don't repeat a report whose response was lost. `waitForMerchantResolution` represents your order backend, and `verifiedPurchase` is the frozen purchase from [verify and confirm the purchase](/payments/enable-payments-in-browser-agent#2-verify-and-confirm-the-purchase).
 
 <CodeGroup>
 
@@ -471,17 +473,9 @@ if order.paid and any(
 a report records the outcome you observed. it doesn't prove that payment
 succeeded and isn't a substitute for the merchant's order record.
 
-### Choose a card for a purchase
-
-pass the chosen method's `id` as `spec.payment_method_id` when you create a purchase. the purchase is bound to that card when it's created: later operations can't switch it to another card or wallet, and an update that changes either returns `409`. to pay with a different card, create a new purchase.
-
-on a `card` item, omitting `payment_method_id` selects the default card `card` and never falls back to another card. new wallets have no default card, so creation without the id returns `400`.
-
-a KERNEL purchase can also be a `payment_request` item where they're enabled for your organization; [contact support](/info/support) to enable them. a `payment_request` takes the same spec as a `card` item with `provider: "kernel"` and supports the same operations, including `authorize`, `fill`, and `confirm_transaction`. its `payment_method_id` is required and must name an `active` method that's eligible to pay. neither type is deprecated. updates to a `payment_request` item must set `type: "payment_request"`.
-
 ### Check the card funding a purchase
 
-a KERNEL purchase reports the card it's bound to as `state.payment_method_id` and whether that card can still pay as `state.funding_status`:
+a purchase reports the payment method it's bound to as `state.payment_method_id`, and whether that card can still pay as `state.funding_status`:
 
 | `funding_status` | meaning |
 | --- | --- |
@@ -489,7 +483,7 @@ a KERNEL purchase reports the card it's bound to as `state.payment_method_id` an
 | `unavailable` | the card is being removed or awaits recovery. authorization, fill, and confirmation are refused until it recovers. |
 | `removed` | the card was removed from its wallet. this purchase can't be paid; create a new purchase with another card. |
 
-`funding_status` never changes the purchase's `status`, which still reports what already happened to the purchase. purchases created before cards could be selected report the default card `card`.
+`funding_status` never changes the purchase's `status`, which still reports what already happened to the purchase.
 
 ## Permissions
 
