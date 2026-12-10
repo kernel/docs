@@ -322,6 +322,15 @@ kernel vaults items get user-12345 notebook-order --wait 60 -o json
 
 </CodeGroup>
 
+run the cli's `--open` only in your controller or a human-operated terminal, and
+keep its output outside the agent. repeat the `get` while `state.status` is
+`pending_authorization`.
+
+`declined` means the card network refused to issue a code. stop; KERNEL never
+approves the purchase again on its own, so the cardholder must approve a new
+purchase. for `recovery_required`, stop and follow
+[payment actions and recovery](/payments/overview#payment-actions-and-recovery).
+
 for eligible cards, checkout receives a network token number, expiry, and one-time security code. the token represents the user's existing card; it isn't a newly issued disposable card. fill is restricted to the configured merchant's top-level origin.
 
 | network-token purchase | cardholder interaction |
@@ -338,6 +347,145 @@ there's no general standing approval or spending-limit setting across these path
 
   the recorded amount and merchant details don't restrict outgoing payment requests. an expiry or payment window isn't a single-use guarantee. follow the returned actions and expiry; don't treat this path as a standing spending authorization.
 </Accordion>
+
+### Fill the checkout
+
+for eligible cards, `fill` writes a network token number, its expiry, and a
+one-time security code. `checkoutURL` / `checkout_url` is the browser's exact
+current top-level https url, including query and fragment, on the origin of
+`merchant_url`. a page on another origin returns `403` with `destination_denied`
+before any writes. payment inputs inside processor iframes are supported.
+
+cards collected through KERNEL have no stored billing details. requesting a `billing_*` field
+returns `field_unavailable` before any writes, so enter billing details from
+the user's approved data instead.
+
+<CodeGroup>
+
+```typescript TypeScript
+const paymentCard = await kernel.vaults.items.retrieve(card.key, {
+  id_or_name: vault.id,
+});
+if (
+  paymentCard.type !== "card" ||
+  paymentCard.spec.provider !== "kernel" ||
+  !paymentCard.available_operations.some((operation) => operation.type === "fill")
+) {
+  throw new Error("fill is unavailable for this card");
+}
+const result = await kernel.vaults.items.performOperation(paymentCard.key, {
+  id_or_name: vault.id,
+  type: "fill",
+  browser_id: browser.session_id,
+  page_url: checkoutURL,
+  fields: [
+    { field: "number", selector: "#card-number" },
+    { field: "expiration", selector: "#expiry", format: "MM/YY" },
+    { field: "cvc", selector: "#security-code" },
+  ],
+});
+if (result.type !== "fill") throw new Error("unexpected operation response");
+console.log(result.status, result.fields);
+if (result.status !== "completed") {
+  throw new Error("fill did not complete; inspect per-field outcomes and retry");
+}
+```
+
+```python Python
+payment_card = kernel.vaults.items.retrieve(card.key, id_or_name=vault.id)
+if (
+    payment_card.type != "card"
+    or payment_card.spec.provider != "kernel"
+    or not any(operation.type == "fill" for operation in payment_card.available_operations)
+):
+    raise RuntimeError("fill is unavailable for this card")
+result = kernel.vaults.items.perform_operation(
+    payment_card.key,
+    id_or_name=vault.id,
+    type="fill",
+    browser_id=browser.session_id,
+    page_url=checkout_url,
+    fields=[
+        {"field": "number", "selector": "#card-number"},
+        {"field": "expiration", "selector": "#expiry", "format": "MM/YY"},
+        {"field": "cvc", "selector": "#security-code"},
+    ],
+)
+if result.type != "fill":
+    raise RuntimeError("unexpected operation response")
+print(result.status, result.fields)
+if result.status != "completed":
+    raise RuntimeError("fill did not complete; inspect per-field outcomes and retry")
+```
+
+</CodeGroup>
+
+for separate month and year inputs, bind `exp_month` (`MM`) and `exp_year`
+(`YYYY`) instead of `expiration`. request only fields that are currently
+visible. if a completed fill reveals another field, make a separate fill with
+only the new field.
+
+handle the per-field outcomes as in the [`fill` outcome contract](/vaults/fill#handle-the-outcome):
+`fill` never submits, so a retry is safe. retry only after checking the page,
+and never in an automatic loop.
+
+only continue on `completed`. complete the remaining customer fields and
+disclosures, then submit once, promptly: the one-time security code expires.
+verify the outcome against the merchant's order record, as in [verify the outcome](/payments/enable-payments-in-browser-agent#verify-the-outcome).
+
+### Report the merchant outcome
+
+after the merchant's order record shows a definitive outcome, report it once
+with `confirm_transaction` when the card advertises it. report the amount the
+merchant charged, in minor units, its currency as an uppercase code such as
+`USD`, and the time you observed the outcome. don't report an outcome you
+couldn't verify, and don't repeat a report whose response was lost. `waitForMerchantResolution` represents your order backend, and `verifiedPurchase` is the frozen purchase from [verify and confirm the purchase](/payments/enable-payments-in-browser-agent#2-verify-and-confirm-the-purchase).
+
+<CodeGroup>
+
+```typescript TypeScript
+const order = await waitForMerchantResolution(verifiedPurchase.orderID);
+const settled = await kernel.vaults.items.retrieve(card.key, {
+  id_or_name: vault.id,
+});
+if (
+  order.paid &&
+  settled.available_operations.some(({ type }) => type === "confirm_transaction")
+) {
+  await kernel.vaults.items.performOperation(settled.key, {
+    id_or_name: vault.id,
+    type: "confirm_transaction",
+    status: "APPROVED",
+    transaction_type: "PURCHASE",
+    amount: order.amount,
+    currency: order.currency.toUpperCase(),
+    occurred_at: order.observedAt,
+  });
+}
+```
+
+```python Python
+order = wait_for_merchant_resolution(verified_purchase.order_id)
+settled = kernel.vaults.items.retrieve(card.key, id_or_name=vault.id)
+if order.paid and any(
+    operation.type == "confirm_transaction" for operation in settled.available_operations
+):
+    kernel.vaults.items.perform_operation(
+        settled.key,
+        id_or_name=vault.id,
+        type="confirm_transaction",
+        status="APPROVED",
+        transaction_type="PURCHASE",
+        amount=order.amount,
+        currency=order.currency.upper(),
+        occurred_at=order.observed_at,
+    )
+```
+
+</CodeGroup>
+
+a report records the outcome you observed. it doesn't prove that payment
+succeeded and isn't a substitute for the merchant's order record.
 
 ### Choose a card for a purchase
 
@@ -378,7 +526,7 @@ each new purchase records `purchase_created` with `item_type`, `provider`, and `
 
 ## Reference
 
-- [enable payments in a browser agent](/payments/enable-payments-in-browser-agent): the controller, agent, fill, and checkout walkthrough.
+- [add payments to your agent](/payments/enable-payments-in-browser-agent): roles, safety rules, and the agent handoff.
 - [vault items api](https://kernel.sh/docs/api-reference/vaults/create-or-retrieve-an-identical-vault-item-by-immutable-key): request fields, eligibility, operations, and expiry.
 - [embedded card capture](/payments/embedded-card-capture): collect a card on your own page.
 - [fill single-use cards](/payments/single-use-cards): fill a card your backend or card issuer already has.
