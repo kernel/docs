@@ -742,7 +742,7 @@ const proxy = await kernel.proxies.create({ type: 'isp' });
 const auth = await kernel.auth.connections.create({
   domain: 'example.com',
   profile_name: 'my-profile',
-  proxy: { id: proxy.id },
+  browser: { proxy: { id: proxy.id } },
 });
 ```
 
@@ -752,7 +752,7 @@ proxy = kernel.proxies.create(type="isp")
 auth = await kernel.auth.connections.create(
     domain="example.com",
     profile_name="my-profile",
-    proxy={"id": proxy.id},
+    browser={"proxy": {"id": proxy.id}},
 )
 ```
 
@@ -768,8 +768,10 @@ auth, err := client.Auth.Connections.New(ctx, kernel.AuthConnectionNewParams{
 	ManagedAuthCreateRequest: kernel.ManagedAuthCreateRequestParam{
 		Domain:      "example.com",
 		ProfileName: "my-profile",
-		Proxy: kernel.ManagedAuthCreateRequestProxyParam{
-			ID: kernel.String(proxy.ID),
+		Browser: kernel.ManagedAuthBrowserConfigParam{
+			Proxy: kernel.BrowserProxyConfigParam{
+				ID: kernel.String(proxy.ID),
+			},
 		},
 	},
 })
@@ -789,22 +791,24 @@ You can swap the proxy on an existing connection with `auth.connections.update`;
 <CodeGroup>
 ```typescript TypeScript
 await kernel.auth.connections.update(auth.id, {
-  proxy: { id: newProxy.id },
+  browser: { proxy: { id: newProxy.id } },
 });
 ```
 
 ```python Python
 await kernel.auth.connections.update(
     auth.id,
-    proxy={"id": new_proxy.id},
+    browser={"proxy": {"id": new_proxy.id}},
 )
 ```
 
 ```go Go
 _, err := client.Auth.Connections.Update(ctx, auth.ID, kernel.AuthConnectionUpdateParams{
 	ManagedAuthUpdateRequest: kernel.ManagedAuthUpdateRequestParam{
-		Proxy: kernel.ManagedAuthUpdateRequestProxyParam{
-			ID: kernel.String(newProxy.ID),
+		Browser: kernel.ManagedAuthBrowserConfigParam{
+			Proxy: kernel.BrowserProxyConfigParam{
+				ID: kernel.String(newProxy.ID),
+			},
 		},
 	},
 })
@@ -814,26 +818,28 @@ if err != nil {
 ```
 </CodeGroup>
 
-You can also override the connection's proxy for a single login by passing `proxy` on `.login()` — useful when you want to try a one-off egress without changing the connection-wide default (which would also affect subsequent health checks and reauths).
+You can also override the connection's proxy for a single login by passing `browser.proxy` on `.login()` — useful when you want to try a one-off egress without changing the connection-wide default (which would also affect subsequent health checks and reauths).
 
 <CodeGroup>
 ```typescript TypeScript
 const login = await kernel.auth.connections.login(auth.id, {
-  proxy: { id: oneOffProxy.id },
+  browser: { proxy: { id: oneOffProxy.id } },
 });
 ```
 
 ```python Python
 login = await kernel.auth.connections.login(
     auth.id,
-    proxy={"id": one_off_proxy.id},
+    browser={"proxy": {"id": one_off_proxy.id}},
 )
 ```
 
 ```go Go
 login, err := client.Auth.Connections.Login(ctx, auth.ID, kernel.AuthConnectionLoginParams{
-	Proxy: kernel.AuthConnectionLoginParamsProxy{
-		ID: kernel.String(oneOffProxy.ID),
+	Browser: kernel.ManagedAuthBrowserConfigParam{
+		Proxy: kernel.BrowserProxyConfigParam{
+			ID: kernel.String(oneOffProxy.ID),
+		},
 	},
 })
 if err != nil {
@@ -1009,10 +1015,10 @@ After creating a connection, you can update its configuration with `auth.connect
 | `hitl` | Pause interactive logins on an unsolvable CAPTCHA so a person can complete it. See [human verification for CAPTCHAs](#human-verification-for-captchas) |
 | `browser.region` | Region for login, health-check, and reauth browsers. Takes effect on the next browser created for the connection |
 | `browser.location.locale` | Language for login, health-check, and reauth browsers, such as `sv-SE`. Set to `null` to go back to the region default. Takes effect on the next browser created for the connection |
-| `browser.challenge_handling` | Turn challenge handling on or off. This doesn't select a proxy; set `proxy` separately. |
-| `proxy` | Pin login, health-check, and reauth sessions to a proxy. Takes effect on the next health check or reauth |
+| `browser.challenge_handling` | Turn challenge handling on or off. This doesn't select a proxy; set `browser.proxy` separately. |
+| `browser.proxy` | Egress for login, health-check, and reauth sessions: exactly one of `mode` (`auto` or `direct`), `id`, or `name`. Takes effect on the next health check or reauth |
 
-Only the fields you include are updated—everything else stays the same. Changes to `health_check_interval`, `health_checks`, `auto_reauth`, and `proxy` take effect immediately on the running connection.
+Only the fields you include are updated—everything else stays the same. Changes to `health_check_interval`, `health_checks`, `auto_reauth`, and `browser.proxy` take effect immediately on the running connection.
 
 <CodeGroup>
 ```typescript TypeScript
