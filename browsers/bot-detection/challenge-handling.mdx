@@ -133,6 +133,29 @@ _ = kernelBrowser
 ```
 </CodeGroup>
 
+### WebRTC on HTTP custom proxies
+
+When the browser uses a [custom proxy](/proxies/custom) with `protocol: http`, WebRTC reports your proxy's public IPv4 address, so pages see the same IP over WebRTC as over HTTP. The browser only reports the address. It doesn't open peer-to-peer connections with it, and the browser host's own IP address is not exposed.
+
+To find the address, the browser sends up to three small HTTPS requests through your proxy each time a page gathers WebRTC candidates. They go to public IP lookup services:
+
+- `api.ipify.org`
+- `checkip.amazonaws.com`
+- `ipv4.icanhazip.com`
+- `v4.ident.me`
+- `myip.wtf`
+- `wtfismyip.com`
+- `ipecho.net`
+- `bufo.bot`
+
+These requests show up in your proxy's logs and count toward its usage. If your proxy or your [egress allowlist](/browsers/egress-allowlists) blocks these hosts, or the lookups fail, WebRTC reports no address. To have WebRTC report your proxy's IP, allow all eight hosts.
+
+This behavior doesn't apply in three cases:
+
+- If the browser wasn't created with `challenge_handling` enabled (or the legacy `stealth: true`), WebRTC reports no address.
+- If the custom proxy uses `protocol: https`, WebRTC reports no address.
+- If you set `WebRtcIPHandling` or `WebRtcIPHandlingUrl` in [`chrome_policy`](/browsers/chrome-policies), your policy applies.
+
 If you're looking for proxy-level configuration with Kernel browsers, see [Proxies](/proxies/overview).
 
 ## CAPTCHA handling behavior
