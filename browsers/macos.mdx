@@ -1,0 +1,101 @@
+---
+title: "macOS Browsers"
+description: "Run a Kernel browser on macOS on Apple silicon instead of Linux"
+---
+
+A macOS browser is a Kernel browser running on macOS, on Apple silicon Macs, instead of on Linux. It gives you built-in Apple silicon GPU acceleration, higher out-of-the-box access rates on hard-to-access sites, and a real macOS environment when Linux browsers get flagged or behave differently.
+
+<Warning>
+macOS browsers are in closed beta on paid Start-Up and Enterprise plans. Contact [support](mailto:support@kernel.sh) to enable access for your organization. macOS browsers are headful only, run only in the `us-east` region, and don't support [standby mode](/browsers/standby).
+</Warning>
+
+## Why use macOS browsers
+
+- **Built-in GPU acceleration.** Every macOS VM runs on Apple silicon with hardware GPU acceleration built in, so WebGL, canvas, and video rendering run through real Apple GPU hardware.
+- **Higher access rates out of the box.** On Kernel's site access benchmarks for the hardest sites, a macOS browser accessed 96% sites and was challenged only 0.05% of the time.
+- **Native macOS behavior.** Useful for testing how a site renders and behaves for real Mac visitors, going further than Linux browsers with a [macOS fingerprint](/browsers/bot-detection/fingerprints).
+
+Because macOS capacity is dedicated per host and doesn't support standby, use macOS browsers selectively for sites and workloads that benefit from them rather than replacing Linux across every session.
+
+## Create a macOS browser
+
+Kernel browsers run on Linux unless you set `platform.os` to `macos`. See [Platform](/browsers/platform) to compare Linux and macOS.
+
+<CodeGroup>
+```typescript Typescript/Javascript
+import Kernel from '@onkernel/sdk';
+
+const kernel = new Kernel();
+
+const kernelBrowser = await kernel.browsers.create({
+  platform: { os: 'macos' },
+});
+```
+
+```python Python
+from kernel import Kernel
+
+kernel = Kernel()
+
+kernel_browser = kernel.browsers.create(
+    platform={"os": "macos"},
+)
+```
+
+```go Go
+package main
+
+import (
+	"context"
+
+	"github.com/kernel/kernel-go-sdk"
+)
+
+func main() {
+	ctx := context.Background()
+	client := kernel.NewClient()
+
+	kernelBrowser, err := client.Browsers.New(ctx, kernel.BrowserNewParams{
+		Platform: kernel.BrowserPlatformParam{Os: kernel.BrowserOsMacos},
+	})
+	if err != nil {
+		panic(err)
+	}
+	_ = kernelBrowser
+}
+```
+
+```bash CLI
+kernel browsers create --platform-os macos
+```
+</CodeGroup>
+
+`platform` requires SDK `0.154.0` or later, or CLI `v0.54.0` or later. The browser response reports the host OS in `platform.os`.
+
+`platform.os` is different from [`fingerprint.os`](/browsers/bot-detection/fingerprints): `platform.os` picks the operating system the browser runs on, while `fingerprint.os` only changes what a Linux browser reports to websites.
+
+## Supported settings
+
+You can set the browser's [locale and timezone](/browsers/location), [challenge handling](/browsers/bot-detection/challenge-handling), and a [proxy](/proxies/overview) (including your own custom proxy). These work as they do on Linux: without `challenge_handling` or `stealth`, the browser uses direct egress. You can also turn the CAPTCHA solver on or off on a running macOS browser with `challenge_handling_enabled`, even if you created it without the solver.
+
+macOS browsers don't support `headless: true`, `gpu`, `memory`, `video_memory`, `profile`, `fingerprint`, `standby_idle_timeout_seconds`, `bandwidth`, or a `region` other than `us-east`. A request that sets any of them fails with HTTP `400` (`unsupported_configuration`), and `unsupported_fields` lists the rejected fields. `gpu` is rejected even when it's `false`, because GPU acceleration is already built in—omit it. [Browser pools](/browsers/pools) create Linux browsers only.
+
+## Capacity
+
+Each Mac runs at most two macOS browsers at a time, and Kernel keeps them booted and ready so a create doesn't wait for macOS to start. When every macOS browser is in use, creation fails with HTTP `529` (`capacity_exhausted`). A browser frees up when another session ends, and its replacement takes up to about a minute to be ready. The SDKs' automatic retries finish within a few seconds, so retry in your own code with a longer backoff, for example every 15 seconds.
+
+Kernel deletes a macOS browser's VM when its session ends and boots a fresh one for the next session. [Delete the browser](/browsers/termination) as soon as you're done with it, so capacity frees up sooner.
+
+## Errors
+
+| Status | Code | Cause | What to do |
+| --- | --- | --- | --- |
+| `400` | `unsupported_configuration` | Request sets a field macOS doesn't support (listed in `unsupported_fields`). | Remove the listed fields and retry. |
+| `403` | `macos_disabled` | Your organization isn't enabled for the macOS closed beta. | Contact [support](mailto:support@kernel.sh) to request access. |
+| `403` | `insufficient_plan` | Organization isn't on an active paid Start-Up or Enterprise plan. | Upgrade to a Start-Up or Enterprise [plan](/info/pricing). |
+| `503` | `platform_unavailable` | No macOS browser hosts are currently available. | Retry later or contact [support](mailto:support@kernel.sh). |
+| `529` | `capacity_exhausted` | Every warm macOS browser is currently in use. | Retry with a longer backoff (for example, every 15 seconds). |
+
+## Availability
+
+macOS browsers are in closed beta on paid [Start-Up and Enterprise plans](/info/pricing). Contact [support](mailto:support@kernel.sh) with your use case to request access.

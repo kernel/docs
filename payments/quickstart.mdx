@@ -1,0 +1,246 @@
+---
+title: "Payments Quickstart"
+sidebarTitle: "Quickstart"
+description: "Let your agent pay with the user's own card: save the card once, then authorize and fill each purchase"
+---
+
+this quickstart lets your browser agent pay with the end user's own card. the user saves their card with KERNEL once. for each purchase, your application authorizes the exact amount and merchant, the user approves where their card requires it, and KERNEL fills the checkout. your application, the model, and the agent never handle the card number.
+
+the examples use the TypeScript and Python SDKs. this page runs everything from your application's code. to wire payments into a browser agent safely, continue with [add payments to your agent](/payments/enable-payments-in-browser-agent).
+
+<Warning>
+  action urls are for the user only. show them in your own authenticated ui, and never pass them to the agent or the model.
+</Warning>
+
+## 1. Save the user's card (once per user)
+
+create a vault and a KERNEL wallet for the user, then send them a single-use enrollment link. the link expires after 30 minutes.
+
+<CodeGroup>
+
+```typescript TypeScript
+import Kernel from "@onkernel/sdk";
+
+const kernel = new Kernel({ projectID: process.env.KERNEL_PROJECT_ID!, maxRetries: 0 });
+
+const vault = await kernel.vaults.upsert({ name: "user-12345" });
+await kernel.vaults.items.upsert("card-wallet", {
+  id_or_name: vault.id,
+  type: "wallet",
+  spec: { provider: "kernel" },
+});
+
+const added = await kernel.vaults.items.performOperation("card-wallet", {
+  id_or_name: vault.id,
+  type: "add_payment_method",
+});
+if (added.type !== "add_payment_method") throw new Error("unexpected operation response");
+const paymentMethodID = added.payment_method.id;
+// show added.payment_method.action.url to the user, never to the agent
+```
+
+```python Python
+import os
+
+from kernel import Kernel
+
+kernel = Kernel(project_id=os.environ["KERNEL_PROJECT_ID"], max_retries=0)
+
+vault = kernel.vaults.upsert(name="user-12345")
+kernel.vaults.items.upsert(
+    "card-wallet",
+    id_or_name=vault.id,
+    type="wallet",
+    spec={"provider": "kernel"},
+)
+
+added = kernel.vaults.items.perform_operation(
+    "card-wallet",
+    id_or_name=vault.id,
+    type="add_payment_method",
+)
+if added.type != "add_payment_method":
+    raise RuntimeError("unexpected operation response")
+payment_method_id = added.payment_method.id
+# show added.payment_method.action.url to the user, never to the agent
+```
+
+</CodeGroup>
+
+after the user saves their card, retrieve the wallet with the `payment_methods` expansion. the card can pay once its method is `active` and `capabilities.single_use_card.eligible` is `true`. see [list payment methods](/payments/users-card/pay-with-card#list-payment-methods).
+
+## 2. Attach the vault to a browser
+
+vault attachments are fixed when you create the browser, so attach the user's vault up front.
+
+<CodeGroup>
+
+```typescript TypeScript
+const browser = await kernel.browsers.create({ vaults: [{ id: vault.id }] });
+```
+
+```python Python
+browser = kernel.browsers.create(vaults=[{"id": vault.id}])
+```
+
+</CodeGroup>
+
+## 3. Create and authorize the purchase
+
+verify the merchant, items, amount, and currency in your application first. then create a purchase bound to the user's card and authorize it for the attached browser. visa cards require `merchant_country`.
+
+<CodeGroup>
+
+```typescript TypeScript
+await kernel.vaults.items.upsert("notebook-order", {
+  id_or_name: vault.id,
+  type: "card",
+  spec: {
+    provider: "kernel",
+    wallet: "card-wallet",
+    payment_method_id: paymentMethodID,
+    amount: 2306,
+    currency: "usd",
+    merchant_name: "example shop",
+    merchant_url: "https://shop.example.com/checkout",
+    merchant_country: "US",
+  },
+});
+
+const authorized = await kernel.vaults.items.performOperation("notebook-order", {
+  id_or_name: vault.id,
+  type: "authorize",
+  browser_id: browser.session_id,
+});
+// if authorized.action is set (spend_approval), show authorized.action.url to the user
+
+// wait while approval is pending, and briefly while a ready purchase routes; stop on any other status
+let card = await kernel.vaults.items.retrieve("notebook-order", { id_or_name: vault.id });
+let readyPolls = 0;
+while (card.type === "card") {
+  const hasFill = card.available_operations.some(({ type }) => type === "fill");
+  const waitingForRoute = card.state.status === "ready" && !hasFill && readyPolls < 3;
+  if (card.state.status !== "pending_authorization" && !waitingForRoute) break;
+  if (waitingForRoute) readyPolls += 1;
+  card = await kernel.vaults.items.retrieve("notebook-order", {
+    id_or_name: vault.id,
+    wait: waitingForRoute ? 10 : 60,
+  });
+}
+if (
+  card.type !== "card" ||
+  card.state.status !== "ready" ||
+  !card.available_operations.some(({ type }) => type === "fill")
+) {
+  throw new Error(`purchase isn't ready to fill (${card.type === "card" ? card.state.status : card.type})`);
+}
+```
+
+```python Python
+kernel.vaults.items.upsert(
+    "notebook-order",
+    id_or_name=vault.id,
+    type="card",
+    spec={
+        "provider": "kernel",
+        "wallet": "card-wallet",
+        "payment_method_id": payment_method_id,
+        "amount": 2306,
+        "currency": "usd",
+        "merchant_name": "example shop",
+        "merchant_url": "https://shop.example.com/checkout",
+        "merchant_country": "US",
+    },
+)
+
+card = kernel.vaults.items.perform_operation(
+    "notebook-order",
+    id_or_name=vault.id,
+    type="authorize",
+    browser_id=browser.session_id,
+)
+# if card.action is set (spend_approval), show card.action.url to the user
+
+# wait while approval is pending, and briefly while a ready purchase routes; stop on any other status
+ready_polls = 0
+while card.type == "card":
+    has_fill = any(op.type == "fill" for op in card.available_operations)
+    waiting_for_route = card.state.status == "ready" and not has_fill and ready_polls < 3
+    if card.state.status != "pending_authorization" and not waiting_for_route:
+        break
+    if waiting_for_route:
+        ready_polls += 1
+    card = kernel.vaults.items.retrieve(
+        "notebook-order",
+        id_or_name=vault.id,
+        wait=10 if waiting_for_route else 60,
+    )
+if (
+    card.type != "card"
+    or card.state.status != "ready"
+    or not any(op.type == "fill" for op in card.available_operations)
+):
+    raise RuntimeError(f"purchase isn't ready to fill ({card.state.status})")
+```
+
+</CodeGroup>
+
+when `fill` appears, open the payment step. if the card form is already open, reload it with the browser cache disabled first, so KERNEL can route the checkout correctly. if the purchase stops in another status, such as `declined` or `recovery_required`, don't retry it; see [make a purchase](/payments/users-card/pay-with-card#make-a-purchase) for what each status means.
+
+## 4. Fill the checkout and submit once
+
+KERNEL writes the card into the merchant's fields and returns per-field outcomes, never the values. `page_url` must be the browser's exact current checkout url.
+
+<CodeGroup>
+
+```typescript TypeScript
+const result = await kernel.vaults.items.performOperation("notebook-order", {
+  id_or_name: vault.id,
+  type: "fill",
+  browser_id: browser.session_id,
+  page_url: "https://shop.example.com/checkout",
+  fields: [
+    { field: "number", selector: "#cardNumber" },
+    { field: "expiration", selector: "#cardExpiry", format: "MM/YY" },
+    { field: "cvc", selector: "#cardCvc" },
+  ],
+});
+if (result.type !== "fill" || result.status !== "completed") {
+  throw new Error("fill did not complete; inspect the per-field outcomes");
+}
+// the agent submits checkout once
+```
+
+```python Python
+result = kernel.vaults.items.perform_operation(
+    "notebook-order",
+    id_or_name=vault.id,
+    type="fill",
+    browser_id=browser.session_id,
+    page_url="https://shop.example.com/checkout",
+    fields=[
+        {"field": "number", "selector": "#cardNumber"},
+        {"field": "expiration", "selector": "#cardExpiry", "format": "MM/YY"},
+        {"field": "cvc", "selector": "#cardCvc"},
+    ],
+)
+if result.type != "fill" or result.status != "completed":
+    raise RuntimeError("fill did not complete; inspect the per-field outcomes")
+# the agent submits checkout once
+```
+
+</CodeGroup>
+
+submit checkout once, promptly, because the one-time security code expires. then confirm the order in the merchant's order record. a completed fill isn't proof of payment.
+
+<Warning>
+  don't retry a failed, timed-out, or indeterminate payment. check the merchant's order state and the purchase's events before taking another action.
+</Warning>
+
+## Next steps
+
+- [add payments to your agent](/payments/enable-payments-in-browser-agent): hand checkout to your agent, keep action urls away from it, and verify the outcome.
+- [pay with the user's card](/payments/users-card/overview): manage saved cards, choose which card pays, and handle cards without network tokens.
+- [embedded card capture](/payments/users-card/embedded-card-entry): collect the card on your own branded page instead of KERNEL's hosted page.
+- [fill browser fields](/vaults/fill): field names, selectors, and the outcome contract.
+- [choose how to pay](/payments/payment-options): compare the user's card with wallet providers and cards you already hold.

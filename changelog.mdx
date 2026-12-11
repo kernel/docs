@@ -275,7 +275,7 @@ Reach private hosts through a VPN or tunnel inside the VM while other traffic ke
 - Added a nested `proxy` object to the browser API, taking exactly one of `mode`, `id`, or `name`. Egress and stealth are now independent: an explicit [proxy](/proxies/overview) changes only where traffic exits and never toggles stealth or the CAPTCHA solver. `proxy_id` and `disable_default_proxy` are deprecated.
 - Added [private browser networking](/browsers/private-networking): `network.private_hosts` names the hosts and CIDRs a browser or browser pool should reach directly through the session's own network — for a VPN or tunnel inside the VM — while everything else keeps using Kernel-managed egress.
 - Expanded [managed auth](/auth/managed-auth) with a nested `browser` configuration on connections covering `stealth`, `proxy`, and `telemetry`, applied as the default for every browser a connection launches. Set `browser.stealth` to `false` to skip stealth mode and the CAPTCHA solver. The older `proxy`, `proxy_id`, and `browser_telemetry` fields are deprecated.
-- Improved fingerprint coherence in [stealth-mode browsers](/browsers/bot-detection/stealth): the WebGL renderer persona now applies on GPU hosts as well as software-rendered ones, and storage quota, network information, and speech voices report plausible per-host values.
+- Improved fingerprint coherence in [stealth-mode browsers](/browsers/bot-detection/challenge-handling): the WebGL renderer persona now applies on GPU hosts as well as software-rendered ones, and storage quota, network information, and speech voices report plausible per-host values.
 - Browser responses now include `profile_save_changes`, so you can tell which sessions loaded a [profile](/browsers/profiles) read-write and coordinate a single writer.
 - Extended the [CLI](https://github.com/kernel/cli) (v0.27.0–v0.29.0) with `--private-host` network flags, extension checksums in output, explicit clear controls for browser-pool settings, and persistent OAuth project scope.
 
@@ -376,7 +376,7 @@ Capture console, network, page lifecycle, input, and crash events from inside a 
 ### Chores
 
 - Published a new [Zero Data Retention](/info/zero-data-retention) page covering Kernel's ZDR posture.
-- Documented a "managed proxy without CAPTCHA solver" pattern for [stealth BYO proxy](/browsers/bot-detection/stealth) setups.
+- Documented a "managed proxy without CAPTCHA solver" pattern for [stealth BYO proxy](/browsers/bot-detection/challenge-handling) setups.
 - Moved the scaling guide into Introduction as a dedicated [Scale](/introduction/scale) page.
 - Documented in the [browser telemetry](/browsers/telemetry) guide which categories are disabled under BAA.
 </Update>
@@ -536,7 +536,7 @@ Pools suspend when idle and resume on the next request, browsers launch with a C
 ### Chores
 
 - End of life'd persistent browsers. If you were using persistence, we suggest [`timeout_seconds`](/browsers/termination) with [Profiles](/browsers/profiles).
-- Added a new [hCaptcha](/browsers/bot-detection/stealth#hcaptcha-beta) page documenting beta support for hCaptcha solving.
+- Added a new [hCaptcha](/browsers/bot-detection/challenge-handling#hcaptcha-beta) page documenting beta support for hCaptcha solving.
 - Refreshed [managed auth](/auth/managed-auth) documentation for May 2026: new dedicated [connection lifecycle](/auth/connection-lifecycle) page covering health checks and re-authentication, a shared [connection configuration](/auth/configuration) reference, documented `success_url` / `error_url` query parameters for the [hosted UI](/auth/hosted-ui), [`start_url`](/browsers/create-a-browser) references across browser and pool docs, a reorganized sidebar, and new FAQ entries for short-session reauth and multi-step login forms.
 - Clarified that managed residential proxy IPs are stable within a session but are not guaranteed to persist across sessions.
 - Updated the [Yutori integration guide](/integrations/computer-use/yutori) to Navigator n1.5.
@@ -598,7 +598,7 @@ Keep production and staging apart with projects that scope API keys and concurre
 
 - Launched [Projects](/info/projects) so you can keep `production` and `staging` separate, split resources between teams, scope API keys to a single environment, and cap concurrency per project so one workload can't exhaust your org quota. Existing resources have been moved into a **Default** project, so nothing changes for current workloads.
 - Kernel is now a [Cloudflare Web Bot Auth partner](https://www.kernel.sh/blog/cloudflare). Kernel browsers can [cryptographically identify themselves](/browsers/bot-detection/web-bot-auth) to Cloudflare-protected sites, so Kernel traffic isn't blocked.
-- Anti-detection features are now on by default for all Kernel browsers. [Stealth mode](/browsers/bot-detection/stealth) now specifically adds the managed ISP proxy and CAPTCHA solver (both opt-out), and non-stealth browsers fully support [custom proxies](/proxies/custom).
+- Anti-detection features are now on by default for all Kernel browsers. [Stealth mode](/browsers/bot-detection/challenge-handling) now specifically adds the managed ISP proxy and CAPTCHA solver (both opt-out), and non-stealth browsers fully support [custom proxies](/proxies/custom).
 - Revamped the [managed auth hosted login page](/auth/hosted-ui): all available sign-in options (password fields, SSO providers, MFA, alternate sign-in methods) now render together on a single page, so end users can pick the path they want, instead of being funneled through one at a time.
 - Managed auth input fields now display contextual helper text when the site surfaces hints, reducing user confusion on multi-step logins.
 - The "Save credentials after login" option is now automatically disabled when [1Password](/integrations/1password) is selected as the [credential source](/auth/configuration#credentials-and-auto-reauth), since those credentials are already managed externally.
@@ -607,7 +607,7 @@ Keep production and staging apart with projects that scope API keys and concurre
 
 ### Chores
 
-- Rewrote the [stealth mode](/browsers/bot-detection/stealth) and [bot detection overview](/browsers/bot-detection/overview) pages to clarify the new anti-detection defaults, and added a "Bring your own proxy" section to the [proxies overview](/proxies/overview).
+- Rewrote the [stealth mode](/browsers/bot-detection/challenge-handling) and [bot detection overview](/browsers/bot-detection/overview) pages to clarify the new anti-detection defaults, and added a "Bring your own proxy" section to the [proxies overview](/proxies/overview).
 </Update>
 
 <Update label="April 17" tags={["Product", "Docs"]}>
@@ -664,7 +664,7 @@ Set and update spending limits from the dashboard billing page, turn off the def
 ### Features
 
 - Added spending cap management to the dashboard billing page, allowing org admins to set and update spending limits directly from the UI. Currently in limited preview.
-- Added `disable_default_proxy` option for [stealth browsers](/browsers/bot-detection/stealth), allowing users to disable the default proxy on stealth-mode browsers.
+- Added `disable_default_proxy` option for [stealth browsers](/browsers/bot-detection/challenge-handling), allowing users to disable the default proxy on stealth-mode browsers.
 
 ### Fixes
 
@@ -674,7 +674,7 @@ Set and update spending limits from the dashboard billing page, turn off the def
 ### Chores
 
 - Added [API rate limiting](/browsers/concurrency-and-limits#rate-limits) documentation.
-- Documented the [`disable_default_proxy`](/browsers/bot-detection/stealth) option for stealth browsers.
+- Documented the [`disable_default_proxy`](/browsers/bot-detection/challenge-handling) option for stealth browsers.
 - Updated [live view embedding](/browsers/live-view) docs with iframe focus tips, clipboard sharing guidance, and CSP configuration.
 - Documented [managed auth re-authentication triggers](/auth/managed-auth).
 </Update>
@@ -1005,5 +1005,5 @@ Keep idle browsers for up to 72 hours without CDP activity, run async invocation
 - [Stagehand v3](/integrations/stagehand): Added code example for using Stagehand v3 with Kernel browsers
 - [Vercel AI SDK integration](/integrations/vercel/ai-sdk): Expanded Vercel integration documentation for the `@onkernel/ai-sdk` package
 - [Live view](/browsers/live-view#embedding-in-an-iframe): Added code example showing how to embed browser live views in an iFrame
-- CAPTCHA handling in [stealth mode](/browsers/bot-detection/stealth#cloudflare-challenge): Added documentation on CAPTCHA handling behavior with Cloudflare challenges
+- CAPTCHA handling in [stealth mode](/browsers/bot-detection/challenge-handling#cloudflare-challenge): Added documentation on CAPTCHA handling behavior with Cloudflare challenges
 </Update>

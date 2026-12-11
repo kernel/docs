@@ -1,0 +1,91 @@
+---
+title: "Platform"
+sidebarTitle: "Overview"
+description: "Choose the operating system your Kernel browser runs on"
+---
+
+The `platform` option sets the operating system your Kernel browser VM runs on. Kernel browsers run on Linux by default, and you can switch to macOS on Apple silicon when a workload needs a real Mac environment.
+
+## Supported platforms
+
+| Platform | `platform.os` | Availability | Highlights |
+| --- | --- | --- | --- |
+| **Linux** (default) | `linux` | All plans | ~30ms starts, headful or headless, configurable memory (1–16 GiB), optional [GPU acceleration](/browsers/gpu-acceleration), [standby mode](/browsers/standby), [profiles](/browsers/profiles), [browser pools](/browsers/pools), and all [regions](/browsers/regions). |
+| **[macOS](/browsers/macos)** | `macos` | Closed beta (Start-Up and Enterprise) | Real macOS on Apple silicon Macs with built-in GPU acceleration and higher out-of-the-box access rates. Headful only, `us-east` only, and no standby mode. |
+
+## Why switch to macOS
+
+Linux is the right default for most workloads: it starts in ~30ms, scales across regions and pools, and supports standby mode. Switching `platform.os` to `macos` runs your browser inside a real macOS VM on Apple silicon hardware, which brings two additional advantages:
+
+- **Built-in GPU acceleration.** Every macOS VM includes Apple silicon hardware GPU acceleration, so WebGL, canvas, and video workloads render on real Apple GPU hardware rather than software rendering.
+- **Higher access rates out of the box.** Websites see a real macOS browser on Apple silicon hardware instead of a Linux VM. On Kernel's access benchmarks across the hardest sites, a macOS browser successfully access 96% sites and is challenged on only 0.05% of sites.
+
+## Set the platform
+
+Pass `platform.os` when you create a browser. Omit `platform`, or set `os` to `linux`, to get a Linux browser.
+
+<CodeGroup>
+```typescript Typescript/Javascript
+import Kernel from '@onkernel/sdk';
+
+const kernel = new Kernel();
+
+const kernelBrowser = await kernel.browsers.create({
+  platform: { os: 'macos' },
+});
+```
+
+```python Python
+from kernel import Kernel
+
+kernel = Kernel()
+
+kernel_browser = kernel.browsers.create(
+    platform={"os": "macos"},
+)
+```
+
+```go Go
+package main
+
+import (
+	"context"
+
+	"github.com/kernel/kernel-go-sdk"
+)
+
+func main() {
+	ctx := context.Background()
+	client := kernel.NewClient()
+
+	kernelBrowser, err := client.Browsers.New(ctx, kernel.BrowserNewParams{
+		Platform: kernel.BrowserPlatformParam{Os: kernel.BrowserOsMacos},
+	})
+	if err != nil {
+		panic(err)
+	}
+	_ = kernelBrowser
+}
+```
+
+```bash CLI
+kernel browsers create --platform-os macos
+```
+</CodeGroup>
+
+`platform` requires SDK `0.154.0` or later, or CLI `v0.54.0` or later. The browser response returns the host operating system in `platform.os`.
+
+## Platform vs. browser fingerprints
+
+`platform.os` and [`fingerprint.os`](/browsers/bot-detection/fingerprints) solve different problems:
+
+- **`platform.os`** chooses the operating system and hardware the browser VM actually runs on.
+- **`fingerprint.os`** keeps the browser on Linux and changes the OS identity it reports to websites.
+
+Start with Linux (or a [macOS fingerprint](/browsers/bot-detection/fingerprints) on Linux) when you need profiles, standby mode, or lower cost. Reach for `platform: { os: "macos" }` selectively on sites that still challenge Linux browsers, or when you want real macOS with built-in Apple silicon GPU acceleration.
+
+## Next steps
+
+<Card title="macOS Browsers" icon="laptop" href="/browsers/macos" horizontal>
+  Supported settings, capacity and retry handling, errors, and how to request closed-beta access.
+</Card>

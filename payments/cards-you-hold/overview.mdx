@@ -1,0 +1,32 @@
+---
+title: "Pay with Cards You Already Hold"
+sidebarTitle: "Overview"
+description: "Pay with cards that your backend, a card issuer, or your own card vault already has"
+---
+
+use these options when the card already exists outside the end user's hands: in your backend, with a card issuer, or in your own card vault. no cardholder enrolls the card or approves the purchase, so your application is responsible for which purchases each card pays for.
+
+## Choose an option
+
+| | [push cards from your backend](/payments/cards-you-hold/push-cards) | [fill single-use cards](/payments/cards-you-hold/single-use-cards) | [bring your own vgs vault](/payments/cards-you-hold/bring-your-own-vgs-vault) |
+| --- | --- | --- | --- |
+| where the card ends up | a payment method in a KERNEL wallet, posted server to server | a fill-only card in a KERNEL wallet | stays in your VGS vault; KERNEL reads its aliases at authorization |
+| use it for | cards from an issuer or another card vault that pay like a saved card | one checkout with a card you already have, such as a single-use virtual card | cards your VGS vault already stores |
+| `authorize` step | yes; the purchase is `ready` right away because the CVC came with the card | none; `fill` is the only operation | yes; no cardholder action |
+| setup | server enrollment, enabled per organization | a KERNEL wallet | a [provider configuration](/payments/provider-configurations) with your VGS service account |
+
+## Card data and PCI scope
+
+you're responsible for the cards you store, and for where raw card data travels on its way to KERNEL:
+
+- never post raw card data from servers that aren't allowed to handle it. if your backend isn't PCI-compliant, push the card through a card vault's proxy, as in [push from your own card vault](/payments/cards-you-hold/push-cards#push-from-your-own-card-vault).
+- only store single-use cards that are allowed outside PCI DSS scope, such as single-use virtual cards whose issuer confirms that.
+- with your own VGS vault, the card stays in your vault, and neither your application, KERNEL's api, the agent, nor the browser receives the card number or security code.
+
+## No cardholder approval
+
+KERNEL doesn't ask a cardholder to approve these purchases. limit spending with the card itself and with your api key scopes: see [limit what a pushed card can pay for](/payments/cards-you-hold/push-cards#limit-what-a-pushed-card-can-pay-for), and [delete a single-use card](/payments/cards-you-hold/single-use-cards#delete-the-card-after-checkout) after its checkout.
+
+## Before you start
+
+create the client and vault from [set up a client and vault](/payments/overview#set-up-a-client-and-vault). push cards and single-use cards also need a [KERNEL wallet](/payments/users-card/pay-with-card#connect-a-card) in that vault.
