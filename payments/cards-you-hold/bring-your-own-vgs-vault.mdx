@@ -114,7 +114,7 @@ the wallet's `state.status` is `connected` on creation. it has no enrollment act
 4. invoke `authorize` with `browser_id` (no `page_url`) to name the attached browser that will pay. `browser_id` is required on initial authorization. KERNEL validates the attached browser, reveals the aliases, returns the card `ready` with no cardholder action, and routes that browser through the VGS proxy right away when the browser's egress chains through its proxy.
 5. wait until `fill` appears in `available_operations`, then open the payment step. if the form is already open, reload the page with the browser cache disabled before calling `fill` so merchants whose card form encrypts card details in the browser load through the VGS proxy. then [fill the checkout](/vaults/fill) before `expires_at`, submit once, and verify the merchant's order record. a completed fill isn't proof of payment.
 
-the examples create and authorize a card for 452.10 usd. initial `authorize` requires `browser_id` and doesn't accept `page_url`, so KERNEL can validate the attached browser and route it through the VGS proxy before the payment step loads; waiting until the first `fill` is too late for payment widgets that encrypt card details in the browser. omitting `browser_id`, passing `page_url`, or naming an unattached or missing browser fails before KERNEL reveals any aliases from your vault, leaving the card `requested`. if you re-check a `pending_authorization` card with `authorize`, `browser_id` isn't required.
+the examples create and authorize a card for 452.10 usd. `authorize` requires `browser_id` and doesn't accept `page_url`, so KERNEL can validate the attached browser and route it through the VGS proxy before the payment step loads; waiting until the first `fill` is too late for payment widgets that encrypt card details in the browser. omitting `browser_id`, passing `page_url`, or naming a missing, deleted, unleased pooled, unattached, or non-payment-routable browser fails before KERNEL reveals any aliases from your vault, leaving the card `requested`.
 
 <CodeGroup>
 
@@ -240,7 +240,7 @@ if `authorize` fails, KERNEL stores nothing from your vault. the card's `state.s
 
 | outcome | cause | what to do |
 | --- | --- | --- |
-| `400 invalid_request`, `404 browser_not_found`, or `409 browser_unavailable`, card stays `requested` | `browser_id` is missing or empty, `page_url` was passed, or the browser isn't attached to this vault in the same project | pass the attached browser's `browser_id` without `page_url` and call `authorize` again on the same card item |
+| `400 invalid_request`, `404 browser_not_found`, or `409 browser_unavailable`, card stays `requested` | `browser_id` is missing or empty, `page_url` was passed, or the browser is missing, deleted, an unleased pooled browser, not attached to this vault in the same project, or cannot route card payments | pass an active, attached payment-routable browser's `browser_id` without `page_url` and call `authorize` again on the same card item |
 | `declined`, `invalid_card` | the revealed card doesn't match `last4`, isn't a valid card number, or the card has expired | fix the input and create a new card item |
 | `declined`, `alias_not_found` | your vault has no such alias, usually because the CVC alias expired | collect the CVC again and create a new card item |
 | `declined`, `provider_credentials_rejected` | VGS refused the service account, for example after you revoked or rotated it | update the provider configuration's `client_secret`, then create a new card item |

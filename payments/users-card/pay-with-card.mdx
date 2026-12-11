@@ -202,7 +202,7 @@ removal isn't proof that a payment didn't happen. reconcile any purchase with th
 
 the examples create and authorize a purchase for 23.06 usd.
 
-initial `authorize` requires `browser_id` (and rejects `page_url`) so KERNEL can validate the browser before starting authorization and, for [cards without network tokens](/payments/users-card/overview#cards-without-network-tokens), route that browser through the card vault's proxy as soon as the purchase is ready. that's why step 4 waits for `fill` before opening the payment step: on merchants whose card form encrypts card details in the browser, the proxy must intercept the payment script and public key while the form loads. the browser must belong to the same project and have this vault attached; missing or invalid browsers fail before any payment request (`400 invalid_request`, `404 browser_not_found`, or `409 browser_unavailable`), so you can fix the browser and authorize again. once a purchase is `pending_authorization`, calling `authorize` again to re-check it doesn't require `browser_id` (and ignores it if passed).
+initial `authorize` requires `browser_id` (and rejects `page_url`) so KERNEL can validate the browser before starting authorization and, for [cards without network tokens](/payments/users-card/overview#cards-without-network-tokens), route that browser through the card vault's proxy as soon as the purchase is ready. that's why step 4 waits for `fill` before opening the payment step: on merchants whose card form encrypts card details in the browser, the proxy must intercept the payment script and public key while the form loads. the browser must be active, belong to the same project, have this vault attached, and support payment routing; missing, deleted, unleased pooled, unattached, or non-payment-routable browsers fail before any payment request (`400 invalid_request`, `404 browser_not_found`, or `409 browser_unavailable`), so you can fix the browser and authorize again. once a purchase has been dispatched and is `pending_authorization`, calling `authorize` again to re-check it doesn't require `browser_id` (and ignores it if passed, though `page_url` is still rejected); recovering a stale undispatched claim still requires `browser_id`.
 
 <CodeGroup>
 
@@ -487,7 +487,7 @@ a purchase reports the payment method it's bound to as `state.payment_method_id`
 
 ## Permissions
 
-`add_payment_method` and `remove_payment_method` create and delete stored cards, so a [scoped api key](/info/api-key-permissions) needs `vaults:write` in addition to `vaults:use` on the vault. a key without `vaults:write` doesn't see either operation in `available_operations`, and invoking one returns `403` with `insufficient_scope`. other wallet and purchase operations need only `vaults:use`.
+`add_payment_method` and `remove_payment_method` create and delete stored cards, so a [scoped api key](/info/api-key-permissions) needs `vaults:write` in addition to `vaults:use` on the vault. a key without `vaults:write` doesn't see either operation in `available_operations`, and invoking one returns `403` with `insufficient_scope`. initial `authorize` and `fill` also check browser access (`browsers:use` plus the browser's attachment permissions) and return `403` `insufficient_scope` without it. already-dispatched pending `authorize` re-checks without `browser_id`, `confirm_transaction`, and `restart_verification` need only `vaults:use`.
 
 ## Events
 
