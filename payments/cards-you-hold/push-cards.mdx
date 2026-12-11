@@ -289,11 +289,13 @@ once the card's CVC has been used by a purchase or has expired, a retry returns 
 
 ## Pay with the pushed card
 
-create a purchase with the pushed card's `id` as `spec.payment_method_id`, as in [choose a card for a purchase](/payments/users-card/pay-with-card#choose-a-card-for-a-purchase). because the CVC came with the card, `authorize` makes the purchase `ready` right away, with no cardholder approval page. the agent then [fills](/vaults/fill) the checkout as usual.
+attach the vault when you [create the browser](/vaults/overview#scope-and-attachment), then create a purchase with the pushed card's `id` as `spec.payment_method_id`, as in [choose a card for a purchase](/payments/users-card/pay-with-card#choose-a-card-for-a-purchase). pass `browser_id` (and not `page_url`) on initial `authorize`: it's required so KERNEL can validate the attached browser and route it through the card vault's proxy right away. because the CVC came with the card, `authorize` makes the purchase `ready` right away, with no cardholder approval page. wait until `fill` appears in `available_operations`, then open (or reload with cache disabled) the payment step and [fill](/vaults/fill) the checkout as usual.
 
 <CodeGroup>
 
 ```typescript TypeScript
+const browser = await kernel.browsers.create({ vaults: [{ id: vault.id }] });
+
 const purchase = await kernel.vaults.items.upsert("notebook-order", {
   id_or_name: vault.id,
   type: "card",
@@ -311,11 +313,14 @@ const purchase = await kernel.vaults.items.upsert("notebook-order", {
 const authorized = await kernel.vaults.items.performOperation(purchase.key, {
   id_or_name: vault.id,
   type: "authorize",
+  browser_id: browser.session_id,
 });
-// authorized.state.status is "ready"; fill the checkout now
+// authorized.state.status is "ready"; wait until fill appears in available_operations, then fill the checkout
 ```
 
 ```python Python
+browser = kernel.browsers.create(vaults=[{"id": vault.id}])
+
 purchase = kernel.vaults.items.upsert(
     "notebook-order",
     id_or_name=vault.id,
@@ -335,8 +340,9 @@ authorized = kernel.vaults.items.perform_operation(
     purchase.key,
     id_or_name=vault.id,
     type="authorize",
+    browser_id=browser.session_id,
 )
-# authorized.state.status is "ready"; fill the checkout now
+# authorized.state.status is "ready"; wait until fill appears in available_operations, then fill the checkout
 ```
 
 </CodeGroup>
