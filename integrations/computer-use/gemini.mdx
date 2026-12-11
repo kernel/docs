@@ -27,7 +27,10 @@ import Kernel from "@onkernel/sdk";
 import { CuaAgent } from "@onkernel/cua-agent";
 
 const client = new Kernel({ apiKey: process.env.KERNEL_API_KEY! });
-const browser = await client.browsers.create({ stealth: true });
+const browser = await client.browsers.create({
+  challenge_handling: { enabled: true },
+  proxy: { mode: "auto" },
+});
 
 const agent = new CuaAgent({
   browser,
@@ -45,7 +48,7 @@ await agent.prompt("Open news.ycombinator.com and summarize the top story.");
 
 - **No local browser management**: Run Computer Use automations without installing or maintaining browsers locally
 - **Scalability**: Launch multiple browser sessions in parallel for concurrent AI agents
-- **Stealth mode**: Built-in anti-detection features for reliable web interactions
+- **Anti-detection**: Built-in anti-detection defaults, plus optional challenge handling and managed proxies
 - **Session state**: Maintain browser state across runs via [Profiles](/browsers/profiles)
 - **Live view**: Debug your Computer Use agents with real-time browser viewing
 - **Cloud infrastructure**: Run computationally intensive AI agents without local resource constraints
@@ -53,6 +56,6 @@ await agent.prompt("Open news.ycombinator.com and summarize the top story.");
 ## Next steps
 
 - Check out [live view](/browsers/live-view) for debugging your Computer Use automations
-- Learn about [stealth mode](/browsers/bot-detection/stealth) for avoiding detection
+- Learn about [challenge handling and proxies](/browsers/bot-detection/challenge-handling) for avoiding detection
 - Learn how to properly [terminate browser sessions](/browsers/termination)
 - Learn how to [deploy](/apps/deploy) your Computer Use app to Kernel
