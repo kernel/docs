@@ -289,11 +289,13 @@ once the card's CVC has been used by a purchase or has expired, a retry returns 
 
 ## Pay with the pushed card
 
-create a purchase with the pushed card's `id` as `spec.payment_method_id`, as in [choose a card for a purchase](/payments/users-card/pay-with-card#choose-a-card-for-a-purchase). because the CVC came with the card, `authorize` makes the purchase `ready` right away, with no cardholder approval page. the agent then [fills](/vaults/fill) the checkout as usual.
+attach the vault when you [create the browser](/vaults/overview#scope-and-attachment), then create a purchase with the pushed card's `id` as `spec.payment_method_id`, as in [choose a card for a purchase](/payments/users-card/pay-with-card#choose-a-card-for-a-purchase). pass `browser_id` (and not `page_url`) on initial `authorize`: it's required so KERNEL can validate the attached browser before consuming the pushed CVC. because the CVC came with the card, `authorize` makes the purchase `ready` immediately with `fill` available and no cardholder approval page; KERNEL routes the browser through the card vault's proxy on the first [fill](/vaults/fill).
 
 <CodeGroup>
 
 ```typescript TypeScript
+const browser = await kernel.browsers.create({ vaults: [{ id: vault.id }] });
+
 const purchase = await kernel.vaults.items.upsert("notebook-order", {
   id_or_name: vault.id,
   type: "card",
@@ -311,11 +313,14 @@ const purchase = await kernel.vaults.items.upsert("notebook-order", {
 const authorized = await kernel.vaults.items.performOperation(purchase.key, {
   id_or_name: vault.id,
   type: "authorize",
+  browser_id: browser.session_id,
 });
-// authorized.state.status is "ready"; fill the checkout now
+// authorized.state.status is "ready" with "fill" in available_operations; fill the checkout as usual
 ```
 
 ```python Python
+browser = kernel.browsers.create(vaults=[{"id": vault.id}])
+
 purchase = kernel.vaults.items.upsert(
     "notebook-order",
     id_or_name=vault.id,
@@ -335,8 +340,9 @@ authorized = kernel.vaults.items.perform_operation(
     purchase.key,
     id_or_name=vault.id,
     type="authorize",
+    browser_id=browser.session_id,
 )
-# authorized.state.status is "ready"; fill the checkout now
+# authorized.state.status is "ready" with "fill" in available_operations; fill the checkout as usual
 ```
 
 </CodeGroup>

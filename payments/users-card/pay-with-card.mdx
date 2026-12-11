@@ -197,12 +197,12 @@ removal isn't proof that a payment didn't happen. reconcile any purchase with th
 
 1. attach the vault when you [create the browser](/vaults/overview#scope-and-attachment).
 2. create the purchase, a `card` item that references the wallet and the merchant, amount, and currency. set `spec.payment_method_id` to the `id` of the payment method that pays. visa cards also require `merchant_country`, the merchant's two-letter country code. the purchase is bound to that card; see [choose a card for a purchase](#choose-a-card-for-a-purchase).
-3. invoke the advertised `authorize` operation with `browser_id` to name the attached browser that will pay. `page_url` isn't accepted. show any returned action to the cardholder in your trusted ui, outside the agent's context; see [how each purchase is approved](/payments/users-card/overview#how-each-purchase-is-approved).
+3. invoke the advertised `authorize` operation with `browser_id` to name the attached browser that will pay. `browser_id` is required on initial authorization, and `page_url` isn't accepted. show any returned action to the cardholder in your trusted ui, outside the agent's context; see [how each purchase is approved](/payments/users-card/overview#how-each-purchase-is-approved).
 4. wait until `fill` appears in `available_operations`, then open the payment step. if the form is already open, reload the page with the browser cache disabled before calling `fill`. then [fill the checkout](#fill-the-checkout), submit once, and verify the merchant's order record. a completed fill isn't proof of payment.
 
 the examples create and authorize a purchase for 23.06 usd.
 
-`browser_id` is optional, but pass it. for [cards without network tokens](/payments/users-card/overview#cards-without-network-tokens), it lets KERNEL route the browser through the card vault's proxy as soon as the purchase is ready, instead of at the first `fill`. that's why step 4 waits for `fill` before opening the payment step: on merchants whose card form encrypts card details in the browser, the proxy has to intercept the payment script and public key while the form loads.
+initial `authorize` requires `browser_id` (and rejects `page_url`) so KERNEL can validate the browser before starting authorization and, for [cards without network tokens](/payments/users-card/overview#cards-without-network-tokens), route that browser through the card vault's proxy as soon as the purchase is ready. that's why step 4 waits for `fill` before opening the payment step: on merchants whose card form encrypts card details in the browser, the proxy must intercept the payment script and public key while the form loads. the browser must be active, belong to the same project, have this vault attached, and support payment routing; missing, deleted, unleased pooled, unattached, or non-payment-routable browsers fail before any payment request (`400 invalid_request`, `404 browser_not_found`, or `409 browser_unavailable`), so you can fix the browser and authorize again. once a purchase has been dispatched and is `pending_authorization`, calling `authorize` again to re-check it doesn't require `browser_id` (and ignores it if passed, though `page_url` is still rejected); recovering a stale undispatched claim still requires `browser_id`.
 
 <CodeGroup>
 
@@ -487,7 +487,7 @@ a purchase reports the payment method it's bound to as `state.payment_method_id`
 
 ## Permissions
 
-`add_payment_method` and `remove_payment_method` create and delete stored cards, so a [scoped api key](/info/api-key-permissions) needs `vaults:write` in addition to `vaults:use` on the vault. a key without `vaults:write` doesn't see either operation in `available_operations`, and invoking one returns `403` with `insufficient_scope`. other wallet and purchase operations need only `vaults:use`.
+`add_payment_method` and `remove_payment_method` create and delete stored cards, so a [scoped api key](/info/api-key-permissions) needs `vaults:write` in addition to `vaults:use` on the vault. a key without `vaults:write` doesn't see either operation in `available_operations`, and invoking one returns `403` with `insufficient_scope`. initial `authorize` and `fill` also check browser access (`browsers:use` plus the browser's attachment permissions) and return `403` `insufficient_scope` without it. already-dispatched pending `authorize` re-checks without `browser_id`, `confirm_transaction`, and `restart_verification` need only `vaults:use`.
 
 ## Events
 
