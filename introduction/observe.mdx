@@ -240,10 +240,87 @@ kernel browsers telemetry stream <session-id>
 
 Full reference: [Telemetry](/browsers/telemetry/overview).
 
+## Agent reports
+
+Live view, replays, and telemetry show what happened in a browser. Agent reports capture what only your agent knows: whether the task succeeded and what got in the way. Define a [task](/tasks/overview) for the goal, then submit typed reports against it.
+
+<CodeGroup>
+```typescript Typescript/Javascript
+const task = await kernel.tasks.create({
+  description: 'Order two replacement water filters',
+  session_ids: [kernelBrowser.session_id],
+});
+
+// ...run the agent...
+
+await kernel.reports.create({
+  task_id: task.id,
+  type: 'task.result',
+  data: {
+    result: 'succeeded',
+    evidence: 'Order confirmation page showed order number 48213',
+  },
+});
+```
+
+```python Python
+task = kernel.tasks.create(
+    description="Order two replacement water filters",
+    session_ids=[kernel_browser.session_id],
+)
+
+# ...run the agent...
+
+kernel.reports.create(
+    task_id=task.id,
+    type="task.result",
+    data={
+        "result": "succeeded",
+        "evidence": "Order confirmation page showed order number 48213",
+    },
+)
+```
+
+```go Go
+task, err := client.Tasks.New(ctx, kernel.TaskNewParams{
+	Description: "Order two replacement water filters",
+	SessionIDs:  []string{kernelBrowser.SessionID},
+})
+if err != nil {
+	panic(err)
+}
+
+// ...run the agent...
+
+if _, err := client.Reports.New(ctx, kernel.ReportNewParams{
+	TaskID: task.ID,
+	Type:   "task.result",
+	Data: map[string]any{
+		"result":   "succeeded",
+		"evidence": "Order confirmation page showed order number 48213",
+	},
+}); err != nil {
+	panic(err)
+}
+```
+
+```bash CLI
+kernel tasks create --description "Order two replacement water filters" --session-id <session-id>
+
+# ...run the agent...
+
+kernel reports create --task-id <task-id> --type task.result \
+  --data '{"result": "succeeded", "evidence": "Order confirmation page showed order number 48213"}'
+```
+</CodeGroup>
+
+Afterwards, [aggregate reports](/agent-reports/analyze) across tasks to track your success rate or how often agents hit bot detection. Full reference: [Agent Reports](/agent-reports/overview).
+
 ## Picking the right tool
 
 - **Building the agent?** Keep a [live view](/browsers/live-view) tab open while you iterate.
 - **Debugging a failure?** Capture a [replay](/browsers/replays) for the run, then watch the video.
 - **Instrumenting the agent itself?** Drop [screenshots](/browsers/computer-controls#take-screenshots) and [logs](/apps/logs) into your traces at the points that matter.
 - **Feeding an observability pipeline?** Stream [telemetry](/browsers/telemetry/overview) events and route them wherever you collect signals.
+- **Measuring whether agents succeed?** Have them submit [agent reports](/agent-reports/overview), then query the results by outcome or symptom.
 - **Putting a human in the loop?** Embed the [live view](/browsers/live-view#embedding-in-an-iframe) in your own UI.

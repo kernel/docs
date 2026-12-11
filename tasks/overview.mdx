@@ -1,0 +1,139 @@
+---
+title: "Tasks"
+description: "Describe the goal your agent is working toward"
+---
+
+A task records a goal your agent works toward: what it's trying to accomplish, on which site, and for whom. Tasks stand on their own: you define one and link the browsers that serve it. Features that need to know the goal reference the task by its ID.
+
+Create one task per goal. If the agent retries, switches browsers, or runs several browsers in parallel for the same goal, keep using the same task. Start a new task when the goal changes.
+
+## Define a task
+
+Only `description` is required.
+
+<CodeGroup>
+```typescript Typescript/Javascript
+import Kernel from '@onkernel/sdk';
+
+const kernel = new Kernel();
+
+const task = await kernel.tasks.create({
+  description: 'Order two replacement water filters',
+  // Optional: omit when no browsers are known or needed.
+  session_ids: [kernelBrowser.session_id],
+  // Optional: defaults to the time the task is created.
+  started_at: '2026-11-10T14:00:00Z',
+  // Optional: hostname only, without a scheme or path.
+  target_website: 'shop.example.com',
+  metadata: { user_id: 'user_123', thread_id: 'thread_456' },
+});
+
+console.log(task.id);
+```
+
+```python Python
+from kernel import Kernel
+
+kernel = Kernel()
+
+task = kernel.tasks.create(
+    description="Order two replacement water filters",
+    # Optional: omit when no browsers are known or needed.
+    session_ids=[kernel_browser.session_id],
+    # Optional: defaults to the time the task is created.
+    started_at="2026-11-10T14:00:00Z",
+    # Optional: hostname only, without a scheme or path.
+    target_website="shop.example.com",
+    metadata={"user_id": "user_123", "thread_id": "thread_456"},
+)
+
+print(task.id)
+```
+</CodeGroup>
+
+| Field | Description |
+| --- | --- |
+| `description` | What the task is meant to accomplish, in free text. At most 4 KB. |
+| `session_ids` | IDs of browsers to link. At most 100 per task. |
+| `started_at` | When work started. At most 5 minutes in the future or 30 days in the past. |
+| `target_website` | Hostname of the website the task targets. |
+| `metadata` | String key-value pairs for grouping and filtering, such as a user or thread ID. At most 20 keys. |
+
+Use `metadata` to tie a task back to your own records, such as a user, thread, or run ID. Metadata is set when you create the task and can't be changed, and [report queries](/agent-reports/analyze#scope-a-query-to-the-right-tasks) filter on it.
+
+<Note>
+  Don't put passwords, payment details, or other secrets in a task description or metadata. Use [vaults](/vaults/overview) and [managed auth](/auth/overview) to give a browser access without exposing credentials.
+</Note>
+
+## Link browsers
+
+Browsers are optional. A task that doesn't use a browser is still a valid task.
+
+You can link browsers when you create the task, or afterwards as the agent starts them. Linking a browser that's already linked has no effect, so the call is safe to retry.
+
+<CodeGroup>
+```typescript Typescript/Javascript
+await kernel.tasks.linkBrowsers(task.id, {
+  session_ids: [retryBrowser.session_id],
+});
+```
+
+```python Python
+kernel.tasks.link_browsers(
+    task.id,
+    session_ids=[retry_browser.session_id],
+)
+```
+</CodeGroup>
+
+A link says the browser was used for the task. It doesn't attribute everything that browser did to the task, and the same browser can be linked to more than one task.
+
+## Read tasks
+
+Retrieve a task to see its fields and linked browsers. Outcomes are recorded as [reports](/agent-reports/reports).
+
+<CodeGroup>
+```typescript Typescript/Javascript
+const saved = await kernel.tasks.retrieve(task.id);
+
+// Tasks in the project, newest first. Filter to the tasks linked to one browser.
+for await (const task of kernel.tasks.list({ session_id: kernelBrowser.session_id })) {
+  console.log(task.id, task.description);
+}
+```
+
+```python Python
+saved = kernel.tasks.retrieve(task.id)
+
+# Tasks in the project, newest first. Filter to the tasks linked to one browser.
+for task in kernel.tasks.list(session_id=kernel_browser.session_id):
+    print(task.id, task.description)
+```
+</CodeGroup>
+
+```json Response
+{
+  "id": "tz4a98xxat96iws9zmbrgj3a",
+  "description": "Order two replacement water filters",
+  "session_ids": ["htzv5orfit78e1m2biiifpbv", "ksm2v8d0qzs1x9c4y7w3bnua"],
+  "target_website": "shop.example.com",
+  "metadata": {
+    "user_id": "user_123",
+    "thread_id": "thread_456"
+  },
+  "started_at": "2026-11-10T14:00:00Z",
+  "created_at": "2026-11-10T14:00:02Z"
+}
+```
+
+The `description` is immutable. To change the goal, define a new task.
+
+Tasks don't expire, and they can't be deleted through the API.
+
+## What uses tasks
+
+<CardGroup cols={2}>
+  <Card title="Agent reports" icon="flag" href="/agent-reports/overview">
+    Submit typed reports against a task, such as its outcome or a bot-detection observation, and aggregate them by task metadata.
+  </Card>
+</CardGroup>

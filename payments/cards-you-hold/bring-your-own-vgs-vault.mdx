@@ -26,34 +26,11 @@ neither your application, KERNEL's api, the agent, nor the browser receives the 
 - **store cards as aliases.** store the card number as a persistent alias. any alias format works; KERNEL chooses the format of its own aliases.
 - **collect a fresh CVC for each purchase.** card networks don't allow storing a security code after authorization, so collect it again for each purchase, for example with a VGS Collect CVC field. store it as a volatile alias and create the card item right after collection. the alias must still exist when you authorize.
 
-create a project-scoped client and vault. the examples below use these `kernel` and `vault` variables.
-
-<CodeGroup>
-
-```typescript TypeScript
-import Kernel from "@onkernel/sdk";
-
-const kernel = new Kernel({
-  projectID: process.env.KERNEL_PROJECT_ID!,
-  maxRetries: 0,
-});
-const vault = await kernel.vaults.upsert({ name: "user-12345" });
-```
-
-```python Python
-import os
-
-from kernel import Kernel
-
-kernel = Kernel(project_id=os.environ["KERNEL_PROJECT_ID"], max_retries=0)
-vault = kernel.vaults.upsert(name="user-12345")
-```
-
-</CodeGroup>
+the examples on this page use the `kernel` and `vault` variables from [set up a client and vault](/payments/overview#set-up-a-client-and-vault).
 
 ## Register your service account
 
-register a [provider configuration](/integrations/wallets/overview#provider-configurations) once for your organization. configurations are shared across projects, so authenticate this step with an [organization-scoped api key](/info/api-keys). keep the service account credentials in your backend, outside the agent's context.
+register a [provider configuration](/payments/provider-configurations) once for your organization. configurations are shared across projects, so authenticate this step with an [organization-scoped api key](/info/api-keys). keep the service account credentials in your backend, outside the agent's context.
 
 <CodeGroup>
 
@@ -134,10 +111,10 @@ the wallet's `state.status` is `connected` on creation. it has no enrollment act
 1. attach the vault when you [create the browser](/vaults/overview#scope-and-attachment).
 2. collect a fresh CVC from the cardholder and store it as a volatile alias in your vault.
 3. create a `card` item with the wallet, the merchant, amount, and currency, and the card's aliases in `spec.card`.
-4. invoke `authorize`. it takes no parameters and returns the card `ready`, with no action for the cardholder.
-5. [fill the checkout](/vaults/fill) before `expires_at`, submit once, and verify the merchant's order record. a completed fill isn't proof of payment.
+4. invoke `authorize` with `browser_id` (no `page_url`) to name the attached browser that will pay. KERNEL reveals the aliases, returns the card `ready` with no cardholder action, and routes that browser through the VGS proxy right away when the browser's egress chains through its proxy.
+5. wait until `fill` appears in `available_operations`, then open the payment step. if the form is already open, reload the page with the browser cache disabled before calling `fill` so merchants whose card form encrypts card details in the browser load through the VGS proxy. then [fill the checkout](/vaults/fill) before `expires_at`, submit once, and verify the merchant's order record. a completed fill isn't proof of payment.
 
-the examples create and authorize a card for 452.10 usd.
+the examples create and authorize a card for 452.10 usd. `browser_id` is optional on `authorize`, and `page_url` isn't accepted; omitting `browser_id` routes the browser at the first `fill` instead, which is too late for payment widgets that encrypt card details in the browser.
 
 <CodeGroup>
 
@@ -166,13 +143,33 @@ let card = await kernel.vaults.items.upsert("flight-order-8841", {
 const authorized = await kernel.vaults.items.performOperation(card.key, {
   id_or_name: vault.id,
   type: "authorize",
+  browser_id: browser.session_id,
 });
 if (authorized.type !== "card") {
   throw new Error("unexpected operation response");
 }
 card = authorized;
-if (card.state.status !== "ready") {
-  throw new Error(`card not ready: ${card.state.status} ${card.state.status_reason ?? ""}`);
+let readyPolls = 0;
+while (
+  card.type === "card" &&
+  card.state.status === "ready" &&
+  !card.available_operations.some(({ type }) => type === "fill") &&
+  readyPolls < 3
+) {
+  readyPolls += 1;
+  card = await kernel.vaults.items.retrieve(card.key, {
+    id_or_name: vault.id,
+    wait: 10,
+  });
+}
+if (
+  card.type !== "card" ||
+  card.state.status !== "ready" ||
+  !card.available_operations.some(({ type }) => type === "fill")
+) {
+  throw new Error(
+    `card not fillable: ${card.type === "card" ? `${card.state.status} ${card.state.status_reason ?? ""}` : card.type}`,
+  );
 }
 ```
 
@@ -203,9 +200,23 @@ card = kernel.vaults.items.perform_operation(
     card.key,
     id_or_name=vault.id,
     type="authorize",
+    browser_id=browser.session_id,
 )
-if card.state.status != "ready":
-    raise RuntimeError(f"card not ready: {card.state.status} {card.state.status_reason or ''}")
+ready_polls = 0
+while (
+    card.type == "card"
+    and card.state.status == "ready"
+    and not any(op.type == "fill" for op in card.available_operations)
+    and ready_polls < 3
+):
+    ready_polls += 1
+    card = kernel.vaults.items.retrieve(card.key, id_or_name=vault.id, wait=10)
+if (
+    card.type != "card"
+    or card.state.status != "ready"
+    or not any(op.type == "fill" for op in card.available_operations)
+):
+    raise RuntimeError(f"card not fillable: {card.state.status} {card.state.status_reason or ''}")
 ```
 
 </CodeGroup>
@@ -244,7 +255,8 @@ KERNEL never receives the card number or security code itself. to stop KERNEL fr
 
 ## Reference
 
-- [wallets overview](/integrations/wallets/overview): provider configurations, wallet and card items, and payment actions.
-- [enable payments in a browser agent](/browsers/enable-payments-in-browser-agent): the controller, agent, fill, and checkout walkthrough.
+- [use your own provider credentials](/payments/provider-configurations): how configurations are selected, bound, rotated, and deleted.
+- [payments overview](/payments/overview#wallet-and-card-items): wallet and card items, and [payment actions and recovery](/payments/overview#payment-actions-and-recovery).
+- [add payments to your agent](/payments/enable-payments-in-browser-agent): roles, safety rules, and the agent handoff.
 - [fill](/vaults/fill): field bindings and outcomes.
 - [vault items api](https://kernel.sh/docs/api-reference/vaults/create-or-retrieve-an-identical-vault-item-by-immutable-key): request fields, operations, and expiry.

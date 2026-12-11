@@ -1,0 +1,56 @@
+---
+title: "Choose How to Pay"
+description: "Compare the ways your agent can pay: the user's own card, a wallet provider, or cards you already hold"
+---
+
+<a id="how-payments-work" />
+<a id="why-use-kernel-handoff" />
+
+you can pay in a KERNEL browser with the user's own card saved with KERNEL, with a payment method from a supported wallet provider, or with cards you already hold. in every path, your application works with vault item references, advertised operations, and outcomes instead of passing raw payment details to the agent. compare them below, then read the overview for the group you choose: [the user's card](/payments/users-card/overview), [wallet providers](/payments/wallet-providers/overview), or [cards you already hold](/payments/cards-you-hold/overview).
+
+<a id="choose-how-to-pay" />
+
+## Compare payment sources
+
+| payment source | where the card comes from | who approves each purchase | use it to | environment |
+| --- | --- | --- | --- | --- |
+| **pay with the user's card** | | | | |
+| [pay with the user's card](/payments/users-card/overview) | saved with KERNEL by the user (`provider: "kernel"`) | the user, through KERNEL's approval step when the card network requires one | collect a user's cards directly through hosted or embedded enrollment, then [choose which card pays](/payments/users-card/pay-with-card#choose-a-card-for-a-purchase) | live only |
+| **pay through a wallet provider** | | | | |
+| [link by stripe](/payments/wallet-providers/stripe-link) | the user's link wallet | the user, in link | use payment methods from the user's link wallet; requires a us phone number | live only |
+| [shop pay](/payments/wallet-providers/shop-pay) | the user's shop account | the user, in shop | use cards saved to the user's shop account; usd only | live only |
+| [agentcard](/payments/wallet-providers/agentcard) | the user's agentcard enrollment | the user, through agentcard's approval for each checkout | use agentcard's card vault and provider-executed checkout | sandbox or live, set by the agentcard credential |
+| **pay with cards you already hold** | | | | |
+| [push cards from your backend](/payments/cards-you-hold/push-cards) | your backend or a card issuer, pushed into a KERNEL wallet | you; there's no cardholder approval step | add a card to a KERNEL wallet server to server | live only, like the user's card (stored in a KERNEL wallet) |
+| [single-use cards](/payments/cards-you-hold/single-use-cards) | your backend or a card issuer | you; no `authorize` step | fill a card you already have, such as a single-use virtual card, without passing its details to the agent | set by the card you supply |
+| [bring your own vgs vault](/payments/cards-you-hold/bring-your-own-vgs-vault) | your own vgs vault | you; no cardholder action | pay with cards already stored in your own vgs vault, read with your service account | set by the configuration's `environment` |
+
+approval, eligibility, and reuse depend on the payment source. follow the linked guide before choosing a checkout flow.
+
+## Next step
+
+start with a payment source in [compare payment sources](#compare-payment-sources). for a first purchase with the user's own card, start with the [quickstart](/payments/quickstart). to wire any payment source into your agent, follow [add payments to your agent](/payments/enable-payments-in-browser-agent).
+
+the payment guides include cli commands for creating wallets and cards. once
+the card item is ready, the shared CLI flow is:
+
+```bash CLI
+kernel vaults create --name user-12345
+kernel vaults items get user-12345 notebook-order --wait 60 -o json
+kernel browsers create --vault user-12345 -o json
+```
+
+`--wait` performs one bounded observation. it does not confirm that a payment
+succeeded, and the CLI does not submit or retry merchant payments.
+
+<a id="provider-configurations" />
+<a id="wallet-and-card-items" />
+<a id="payment-actions-and-recovery" />
+<a id="checkout-and-processor-coverage" />
+
+## Moved from this page
+
+- provider configurations: [use your own provider credentials](/payments/provider-configurations)
+- wallet and card items: [payments overview](/payments/overview#wallet-and-card-items)
+- payment actions and recovery: [payments overview](/payments/overview#payment-actions-and-recovery)
+- checkout and processor coverage: [wallet providers overview](/payments/wallet-providers/overview#checkout-and-processor-coverage)

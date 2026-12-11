@@ -3,12 +3,9 @@ title: "Link by Stripe"
 description: "use link by stripe to approve a one-use payment credential for a browser checkout"
 ---
 
-[link by stripe](https://stripe.com/payments/link) connects a user's wallet through oauth and issues a payment credential for an approved purchase: a merchant-bound link pay token on supported stripe checkouts, or a single-use virtual card everywhere else. KERNEL inspects the checkout and chooses which one; you never choose or handle it. KERNEL's native integration handles wallet connection, token refresh, approval actions, and card storage through vault items. oauth credentials and card material use kms-backed envelope encryption.
+[link by stripe](https://stripe.com/payments/link) connects a user's wallet through oauth and issues a payment credential for an approved purchase: a merchant-bound link pay token on supported stripe checkouts, or a single-use virtual card everywhere else. KERNEL inspects the checkout and chooses which one; you never choose or handle it.
 
-use KERNEL's [`fill` api](/vaults/fill) to safely inject the approved card's values into an attached browser without passing them through your application's injection code or model context. you provide references and selectors; KERNEL returns outcomes, not the values. link supplies the card, while `fill` is a KERNEL operation shared with other supported vault items.
-
-link is the wallet provider, not the merchant's payment processor. a virtual card works on any checkout with supported, uniquely selectable card inputs, so the merchant's processor doesn't need to be stripe. a link pay token works only on stripe checkouts that expose link's agent payment tools; KERNEL detects them during authorization. for the overall offering, see [payments on KERNEL](/browsers/payments).
-
+a virtual card works on any checkout with supported, uniquely selectable card inputs, so the merchant's processor doesn't need to be stripe. a link pay token works only on stripe checkouts that expose link's agent payment tools; KERNEL detects them during authorization. see the [wallet providers overview](/payments/wallet-providers/overview) for what KERNEL handles and how link compares.
 
 ## Before you start
 
@@ -16,43 +13,15 @@ link is the wallet provider, not the merchant's payment processor. a virtual car
   link currently supports only users with US phone numbers.
 </Note>
 
-create a project-scoped client and vault. the examples below use these `kernel` and `vault` variables.
-
-<CodeGroup>
-
-```typescript TypeScript
-import Kernel from "@onkernel/sdk";
-
-const kernel = new Kernel({
-  projectID: process.env.KERNEL_PROJECT_ID!,
-  maxRetries: 0,
-});
-const vault = await kernel.vaults.upsert({ name: "user-12345" });
-```
-
-```python Python
-import os
-
-from kernel import Kernel
-
-kernel = Kernel(project_id=os.environ["KERNEL_PROJECT_ID"], max_retries=0)
-vault = kernel.vaults.upsert(name="user-12345")
-```
-
-```bash CLI
-kernel vaults create --name user-12345
-```
-
-</CodeGroup>
+the examples on this page use the `kernel` and `vault` variables from [set up a client and vault](/payments/overview#set-up-a-client-and-vault).
 
 ## Choose an oauth client
 
-use KERNEL's oauth client by default. if you bring your own client, complete the
-setup below before following the shared payment lifecycle.
+skip this section if you use KERNEL's default oauth client. see [use your own provider credentials](/payments/provider-configurations) for when to bring your own.
 
 ### bring your own link oauth client
 
-register a [provider configuration](/integrations/wallets/overview#provider-configurations) once for
+register a [provider configuration](/payments/provider-configurations) once for
 your organization. configurations are shared across projects, so authenticate
 this step with an [organization-scoped api key](/info/api-keys). project-scoped
 credentials can reference an existing configuration when creating a wallet, but
@@ -521,9 +490,9 @@ if the user declines or the request expires, delete the card and create a new on
 
 ## Fill the checkout
 
-after the user completes approval, retrieve the card with `wait: 60`. continue only when it is `ready` and advertises `fill`; one bounded wait may finish before approval does. the examples below show the fill request; for the full controller and agent handoff, follow the [browser agent payments guide](/browsers/enable-payments-in-browser-agent#4-fill-payment-fields).
+after the user completes approval, retrieve the card with `wait: 60`. continue only when it is `ready` and advertises `fill`; one bounded wait may finish before approval does. the examples below show the fill request; for the full controller and agent handoff, follow [add payments to your agent](/payments/enable-payments-in-browser-agent#4-prepare-payment-input-and-submit-once).
 
-the advertised `fill` description says which inputs the card needs. every fill supplies `browser_id` and the exact current top-level `page_url`. the browser must have the vault attached in the same project, and the card must remain ready, unexpired, and undeleted with its parent wallet. a link pay token fill also requires that wallet to be connected, because the token is retrieved with it. `timeout_ms` is optional.
+the advertised `fill` description says which inputs the card needs. every fill supplies `browser_id` and the exact current top-level `page_url`. the browser must have the vault attached in the same project, and the card must remain ready, unexpired, and undeleted with its parent wallet. a link pay token fill also requires that wallet to be connected, because the token is retrieved with it.
 
 `page_url` must use https without embedded credentials and must be on the origin of the checkout page you authorized at, or on the origin of `spec.merchant_url` for a card authorized without a checkout. the origin comparison includes the host and port (default `443` is normalized); it does not allow other subdomains. the path can differ, so a fill still works after the checkout moves to another page on the same origin, but the request must name the exact current page. a disallowed origin returns `403 destination_denied`. descendant payment frames can have different origins; the restriction applies to the top-level merchant page.
 
@@ -611,7 +580,6 @@ const result = await kernel.vaults.items.performOperation(card.key, {
     { field: "expiration", selector: "#expiry", format: "MM/YY" },
     { field: "cvc", selector: "#security-code" },
   ],
-  timeout_ms: 10000,
 });
 if (result.type !== "fill") throw new Error("unexpected operation response");
 console.log(result.status, result.fields);
@@ -639,7 +607,6 @@ result = kernel.vaults.items.perform_operation(
         {"field": "expiration", "selector": "#expiry", "format": "MM/YY"},
         {"field": "cvc", "selector": "#security-code"},
     ],
-    timeout_ms=10000,
 )
 if result.type != "fill":
     raise RuntimeError("unexpected operation response")
@@ -659,8 +626,7 @@ jq -n --arg browser "$BROWSER_ID" --arg url "$PAGE_URL" '{
     {field: "number", selector: "#card-number"},
     {field: "expiration", selector: "#expiry", format: "MM/YY"},
     {field: "cvc", selector: "#security-code"}
-  ],
-  timeout_ms: 10000
+  ]
 }' | kernel vaults items invoke user-12345 notebook-order fill --spec-file - -o json
 ```
 
@@ -702,6 +668,6 @@ card updates replace the complete `spec`; they are not partial merges. a `reques
 - **wallet:** `pending_authorization`, `connected`, `declined`, `reconnect_required`, `degraded`
 - **card:** `requested`, `pending_authorization`, `ready`, `consumed`, `expired`, `declined`, `recovery_required`
 
-card state can include `masks.brand` and `masks.last4`. retrieve the card's advertised operations before using it. for an unresolved provider outcome, follow [payment recovery](/integrations/wallets/overview#payment-actions-and-recovery); a ready item alone is not evidence that a purchase can safely be repeated.
+card state can include `masks.brand` and `masks.last4`. retrieve the card's advertised operations before using it. for an unresolved provider outcome, follow [payment recovery](/payments/overview#payment-actions-and-recovery); a ready item alone is not evidence that a purchase can safely be repeated.
 
 deleting a card clears its stored provider value. deleting a wallet also invalidates its dependent cards.
