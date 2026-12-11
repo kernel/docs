@@ -1,93 +1,72 @@
 ---
 title: "Authentication"
 sidebarTitle: "Overview"
-description: "Log your browser agents in to websites, and keep them logged in"
+description: "Allow your browser agents to log in to websites, and keep them logged in."
 ---
 
-Most useful browser workflows begin behind a login. KERNEL gives you two tools to authenticate your agent or script on each site. Neither returns stored sensitive values through the API or puts them in your agent's prompt.
-
-**Fill from Vault** lets your agent log in on its own. It safely fills stored passwords, TOTP codes, 1Password logins, or passkeys that KERNEL signs on its servers, without the secrets reaching your code or prompts. Save the browser to a [profile](/browsers/profiles) after login, and later runs start logged in.
-
-**Managed Auth** logs in for you and keeps track of the session. KERNEL runs the login, saves the session to a profile, and reports the connection's status. It also checks eligible sessions in the background and tries to log back in when they expire. Whether it can log back in depends on the site's login flow.
-
-Start with Fill from Vault. It works for most workflows, keeps your agent in control of the login, and pairs with profiles to stay logged in between runs. Add Managed Auth when you want KERNEL to run the login and try to refresh sessions between unattended runs.
-
-## Compare the tools
+KERNEL gives your agents and scripts two building blocks for authenticated browser workflows: **Fill from Vault** to log in, and **Profiles** to stay logged in between runs. Your workflow checks the page, logs in when needed, and saves the authenticated state for the next run.
 
 <CardGroup cols={2}>
-  <Card title="Fill from Vault" icon="vault" href="/auth/fill-from-vault">
-    **Recommended: log in from your own workflow**
-
-    Your agent fills stored credentials in its own browser session, without the secrets reaching your code or prompts.
+  <Card title="Log In with Fill from Vault" icon="vault" href="/auth/fill-from-vault">
+    Use stored credentials in the browser without sending secrets to your code or model prompts.
   </Card>
-  <Card title="Managed Auth" icon="key" href="/auth/managed-auth">
-    **Let KERNEL log in and refresh sessions**
-
-    KERNEL runs the login, tracks the connection's status, and tries to refresh eligible sessions in the background.
+  <Card title="Stay Logged In with Profiles" icon="browser" href="/browsers/profiles">
+    Save authenticated browser state so later runs can start logged in.
   </Card>
 </CardGroup>
 
-| | Fill from Vault | Managed Auth |
-| --- | --- | --- |
-| **What it does** | Fills stored credentials into a login your agent drives | Runs the login, saves the session to a profile, and tracks the connection's status |
-| **Who drives the login** | Your agent, in its current browser session | KERNEL, in a separate browser session, before your run starts |
-| **Staying logged in** | Your workflow saves the session to a profile, and fills again when the site asks | KERNEL runs health checks and tries to reauthenticate eligible sessions, with no guarantee |
-| **When a user is needed** | Only for steps your agent can't complete itself, such as an SMS code or a push approval. `fill` generates TOTP codes from a stored secret | Your application brings the user back to complete a new login |
-| **Credentials** | KERNEL-hosted collection, your trusted backend, 1Password brokered approval, or passkeys | Hosted UI, React component, programmatic flow, or a pre-stored credential |
+## Log in with Fill from Vault
 
-## Common use cases
+[Vaults](/vaults/overview) store encrypted credentials. [Fill from Vault](/auth/fill-from-vault) lets your agent or script use stored passwords, TOTP codes, 1Password logins, or passkeys without receiving the secrets in code or model prompts.
 
-### Fill from Vault
+Your workflow owns navigation, field selection, submission, and checking whether login succeeded. When your agent finds itself logged out, it can log back in on its own using the stored credential. The user only needs to step in for a requirement the agent can't complete, such as an SMS code or push approval.
 
-- An AI assistant does work on behalf of an end user.
-- A login or authentication prompt can appear in the middle of a longer workflow, in the same browser session.
-- Your product needs to control when and how it asks for credentials.
-- Your job can log in at the start of each run, then save the session to a profile for the next one.
-
-For example, an assistant that books travel for a user logs in to the airline's site when the login page appears, using a credential the user stored once.
-
-Fill from Vault doesn't need the credential owner present. Your agent can log in on its own as long as the vault item and your agent have everything the login asks for, including TOTP codes, which `fill` generates from a stored secret. The user only needs to step in for steps your agent can't complete itself, such as an SMS code or a push approval.
-
-### Managed Auth
-
-- The automation runs unattended, on a schedule, against the same accounts each time.
-- You want to know whether an account is still logged in before a run starts.
-- You want KERNEL to navigate common login, SSO, and MFA flows, and to retry the login when a session expires.
-
-For example, a nightly job that pulls invoices from a set of vendor portals starts each run already logged in, because KERNEL checked the sessions and logged back in to the ones that expired.
+For example, an assistant can log in to an airline's website when a login page appears during a booking workflow.
 
 <Note>
-  Automatic reauthentication isn't guaranteed. When a site asks for an email or SMS code, an approval, or another user action, your application must bring the user back to complete a new login. See [connection lifecycle](/auth/connection-lifecycle) for eligibility and recovery details.
+  The operation depends on the credential source. `fill` writes passwords and generated TOTP codes into selected fields without submitting. [1Password](/vaults/1password) uses brokered approval and `1pw_fill`, which fills and submits. [Passkeys](/vaults/passkeys) use dedicated operations, with KERNEL signing on its servers instead of filling a field.
 </Note>
 
-## Use them together
+## Stay logged in with Profiles
 
-Build on Fill from Vault, and add Managed Auth where it helps:
+[Profiles](/browsers/profiles) preserve cookies, local storage, and other browser state between sessions. Start each run with the saved Profile, then check whether the site still recognizes the login. Profiles preserve state; they don't check authentication or refresh expired sessions themselves.
 
-1. Your agent logs in with `fill` and saves the session to a profile, so later runs start logged in.
-2. For unattended runs on a schedule, add Managed Auth to log in ahead of time and try to refresh that profile between runs.
-3. When a Managed Auth session isn't available, or a login appears mid-run, your agent falls back to `fill` in its own browser session.
+<Steps>
+  <Step title="Check whether you're logged in">
+    Create a browser with the account's Profile and attached Vault. Check the target site's page for evidence of an authenticated session before starting work.
+  </Step>
+  <Step title="Log in when needed">
+    If the site has logged you out, use Vault + Fill to complete login. Submit the form and verify the site's response before continuing.
+  </Step>
+  <Step title="Save the Profile right after login">
+    [Save the running browser to a Profile](/browsers/profiles/save-and-reuse#save-a-running-browser-to-a-profile) as soon as login succeeds. Don't wait until the end of the task, because a later crash could lose the authenticated state. Later runs load this saved state and check the page again.
+  </Step>
+</Steps>
 
-If the credential was collected through Managed Auth, [Fill from Managed Auth](/auth/fill-from-managed-auth) lets `fill` reuse it, so the user doesn't enter it twice. When the password changes in Managed Auth, the next `fill` uses the new one.
+Run this loop on demand inside your agent, or on a schedule using a script or [KERNEL App](/apps/develop). For example, a scheduled invoice script can load the saved Profile, log in only if needed, and save the Profile before downloading invoices.
 
-## Understand the security boundary
+<Note>
+  Saving a running browser restarts Chromium and disconnects browser clients. Reconnect after saving before continuing the task. Use [one writer per Profile](/browsers/profiles/concurrency) to avoid overwriting another browser's state.
+</Note>
 
-KERNEL doesn't return stored sensitive fields in API responses or add them to model context. The `fill` operation writes real values into the browser. Page scripts, extensions, developer tools, and an agent with unrestricted browser access can read them after fill. Use the narrowest browser permissions that your workflow supports, and only attach a vault to sessions authorized to use all of its items.
+## Security boundary
 
-## Reuse authenticated state
+KERNEL doesn't return stored sensitive values in API responses or add them to model context. The `fill` operation writes real values into the browser. Page scripts, extensions, developer tools, and an agent with unrestricted browser access can read them after fill.
 
-[Profiles](/browsers/profiles) persist cookies and local storage between browser sessions, so either tool can start a later run logged in. A workflow using Fill from Vault saves the browser to a profile after it logs in. Save the profile right after login, rather than when the browser is deleted at the end of the run, so a crash later in the run doesn't lose the logged-in session. See [save a running browser to a profile](/browsers/profiles/save-and-reuse#save-a-running-browser-to-a-profile). Managed Auth saves successful logins to a profile automatically.
+Your caller must verify the target page's URL and origin before calling `fill`. `fill` doesn't restrict credential items to a website's domain. Recheck after redirects, including SSO redirects, and fill only on an explicitly authorized origin.
+
+Use the narrowest browser permissions your workflow supports. Attach a Vault only to sessions authorized to use every item it contains. Protect Profiles as authenticated session state, because their cookies can grant account access.
 
 ## Next steps
 
 <CardGroup cols={3}>
-  <Card title="Use Fill from Vault" icon="vault" href="/auth/fill-from-vault">
-    Collect credentials and log in from your own workflow, then save the session to a profile.
+  <Card title="Fill from Vault" icon="vault" href="/auth/fill-from-vault">
+    Collect credentials and log in from your own workflow.
   </Card>
-  <Card title="Use Managed Auth" icon="key" href="/auth/managed-auth">
-    Let KERNEL log in, track the connection, and try to refresh eligible sessions between runs.
+  <Card title="Profiles" icon="browser" href="/browsers/profiles">
+    Save and reuse authenticated browser state between runs.
   </Card>
-  <Card title="Fill from Managed Auth" icon="arrows-rotate" href="/auth/fill-from-managed-auth">
-    Reuse a credential saved by Managed Auth to fill a login in your own browser session.
+  <Card title="Migrating from Managed Auth" icon="arrows-rotate" href="/auth/migrating-from-managed-auth">
+    Reuse existing credentials and move login into your agent or script.
   </Card>
 </CardGroup>
