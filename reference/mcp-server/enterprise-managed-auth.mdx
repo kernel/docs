@@ -110,7 +110,7 @@ When you approve, KERNEL:
 - **Applies a default access level** to the new issuer: tokens are limited to your organization's [default project](/info/projects#the-default-project) and to non-destructive actions in it. To change it, edit the issuer in the dashboard. See [Permissions and project scoping](#permissions-and-project-scoping).
 
 <Warning>
-Express admin setup replaces every trusted issuer your organization already has. KERNEL removes them, and access tokens issued through them stop working within 60 seconds. The new issuer starts from the default access level, not from the permissions of an issuer it replaced.
+Express admin setup replaces every trusted issuer your organization already has. KERNEL removes them, and active access tokens issued through them are revoked within 60 seconds. The new issuer starts from the default access level, not from the permissions of an issuer it replaced.
 
 To trust more than one issuer, run express admin setup first, then add the others again in the dashboard. See [Use more than one issuer](#use-more-than-one-issuer).
 </Warning>
@@ -123,11 +123,11 @@ Use the dashboard when you want to choose permissions before anyone connects, tr
 
 <Steps>
 <Step title="Open the settings page">
-In the [dashboard](https://dashboard.onkernel.com), open **Settings** > **Enterprise Managed Auth**.
+In the [dashboard](https://dashboard.onkernel.com), open **Keys** > **Enterprise Managed Auth**.
 </Step>
 
 <Step title="Turn it on">
-Turn on **Enterprise Managed Auth**. It's off by default, and while it's off KERNEL refuses every identity assertion for your organization.
+Turn on **Accept identity assertions**. It's off by default, and while it's off KERNEL refuses every identity assertion for your organization.
 
 Turning it on accepts nothing by itself. KERNEL accepts an assertion only from a trusted issuer you add.
 </Step>
@@ -204,7 +204,7 @@ An identity provider issuer has no default client. KERNEL refuses an assertion u
 </Step>
 
 <Step title="Choose permissions and project scope">
-Choose what members can do and which project they work in. See [Permissions and project scoping](#permissions-and-project-scoping). Then save the issuer.
+Choose what members can do and which project they work in. See [Permissions and project scoping](#permissions-and-project-scoping). Then click **Add issuer**.
 </Step>
 
 <Step title="Test the connection">
@@ -244,7 +244,7 @@ Add the client ID of your confidential OAuth client to the issuer's allowed clie
 </Step>
 
 <Step title="Choose permissions and project scope">
-Choose what members can do and which project they work in. See [Permissions and project scoping](#permissions-and-project-scoping). Then save the issuer.
+Choose what members can do and which project they work in. See [Permissions and project scoping](#permissions-and-project-scoping). Then click **Add issuer**.
 </Step>
 </Steps>
 
@@ -283,9 +283,9 @@ Grant members only what they use from Claude. Admin permissions are useful when 
 
 | Mode | Members work in | Use it when |
 | --- | --- | --- |
-| `selected_project` | One project you choose. The dashboard preselects your organization's [default project](/info/projects#the-default-project). | Everyone shares the same browsers, profiles, and credentials. |
-| `all_projects` | Any project in the organization. | Members already work across projects and you trust them with all of them. |
-| `per_user_project` | A personal project, one for each member. | Each member's work from Claude needs to land in a project of its own. |
+| **One project** (`selected_project`) | One project you choose. The dashboard preselects your organization's [default project](/info/projects#the-default-project). | Everyone shares the same browsers, profiles, and credentials. |
+| **Personal projects** (`per_user_project`) | A personal project, one for each member. | Each member's work from Claude needs to land in a project of its own. |
+| **All projects** (`all_projects`) | Any project in the organization. | Members already work across projects and you trust them with all of them. |
 
 With `selected_project` and `per_user_project`, each token is bound to one project. If the project you selected is archived or deleted, KERNEL refuses the request with `access_denied` and doesn't fall back to another project.
 
@@ -313,11 +313,11 @@ KERNEL limits how many personal projects it creates for one organization, and st
 
 | To stop | Do this | What it revokes |
 | --- | --- | --- |
-| Everyone | Turn off **Enterprise Managed Auth**. | Every token issued through any of your trusted issuers. |
+| Everyone | Turn off **Accept identity assertions**. | Every token issued through any of your trusted issuers. |
 | One issuer | Disable or remove the trusted issuer. | Every token issued through that issuer. |
 | Tokens with outdated access | Edit the issuer's permissions, project scope, allowed client IDs, or SSO connection. | Every token issued through that issuer before the edit. |
 
-Tokens already issued stop working within 60 seconds. After you turn off Enterprise Managed Auth, or disable or remove an issuer, KERNEL refuses new token requests through it at once. After an edit, KERNEL checks new token requests against the changed settings, so Claude gets a new token only if they still allow it.
+Tokens already issued are revoked within 60 seconds. After you turn off **Accept identity assertions**, or disable or remove an issuer, KERNEL refuses new token requests through it at once. After an edit, KERNEL checks new token requests against the changed settings, so Claude gets a new token only if they still allow it.
 
 Turning access off doesn't delete the browsers, profiles, or projects members created.
 
@@ -341,7 +341,7 @@ If you use `per_user_project`, archive the person's personal project. To delete 
 </Step>
 </Steps>
 
-A token issued before you removed the person can keep working until it expires, which is at most 10 minutes later. To cut access sooner, disable every trusted issuer the person could have connected through, or turn off **Enterprise Managed Auth** if you aren't sure which ones. Either way, tokens stop working within 60 seconds for every member who connected through what you turned off, not only for the person who left. Turn it back on afterwards and Claude reconnects the remaining members without a prompt.
+A token issued before you removed the person can keep working until it expires, which is at most 10 minutes later. To cut access sooner, disable every trusted issuer the person could have connected through, or turn off **Accept identity assertions** if you aren't sure which ones. Either way, active tokens are revoked within 60 seconds for every member who connected through what you turned off, not only for the person who left. Turn it back on afterwards and Claude reconnects the remaining members without a prompt.
 
 ## Verify and troubleshoot
 
@@ -359,7 +359,8 @@ Start with Claude's **Test connection** button, under **Connection status** in t
 
 | Error | Likely cause | Fix |
 | --- | --- | --- |
-| `invalid_grant` | Enterprise Managed Auth is off, or the issuer is disabled or was removed. Express admin setup removes every issuer it replaces. | Turn on **Enterprise Managed Auth** and check that the issuer is listed and enabled. |
+| `invalid_grant` | Enterprise Managed Auth is off, or the issuer is disabled or was removed. Express admin setup removes every issuer it replaces. | Turn on **Accept identity assertions** and check that the issuer is listed and enabled. |
+| | Your KERNEL organization is on the Free plan. | Upgrade to a paid plan ([Hobbyist](/info/pricing) or higher). |
 | | The assertion's `iss` isn't a trusted issuer URL, character for character. | Compare `iss` with the issuer URL you entered, including the path and a trailing slash. For Okta, use the org URL without `/oauth2/default`. |
 | | `aud_tenant` isn't your organization. | Enter your **Kernel Org ID** wherever Claude or Okta asks for a tenant ID. |
 | | `client_id` isn't allowed for the issuer. | For an `idp` issuer, add the client ID to its allowed client IDs. For Claude through Okta, that's `https://claude.ai/oauth/mcp-oauth-client-metadata`, registered in Okta too. A generic OIDC issuer accepts confidential clients only. |
@@ -373,7 +374,7 @@ Start with Claude's **Test connection** button, under **Connection status** in t
 | `access_denied` | The issuer's selected project is archived or deleted. | Restore the project if it's archived, or edit the issuer to select another one. |
 | | The member's personal project is archived. | Restore it. |
 | | The member has no personal project and `jit_project_auto_create` was disabled via the API. | Re-save the issuer in the dashboard or set `jit_project_auto_create: true` via the API. |
-| | During express admin setup: you aren't an admin of the organization you chose. | Ask an organization admin to run the setup, or choose a different organization. |
+| | During express admin setup: you aren't an admin of the organization you chose, or the organization is on the Free plan. | Ask an organization admin to run the setup on a paid plan ([Hobbyist](/info/pricing) or higher), or choose a different organization. |
 | `issuer_in_use` | Another KERNEL organization has registered this issuer URL. | If you own the other organization, remove the issuer there first. Otherwise, [contact support](/info/support). |
 | `temporarily_unavailable` | KERNEL couldn't verify the member's account or fetch the issuer's signing keys. | Retry. Claude presents a new assertion on the next request. |
 
