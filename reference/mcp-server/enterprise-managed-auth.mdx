@@ -50,7 +50,7 @@ Start with Claude-issued assertions unless you want your identity provider to de
 
 ### Trusted issuer kinds
 
-Every trusted issuer you register has a kind (`issuer_kind`), which is either `claude` or `idp`. An `idp` issuer works in one of two ways, depending on whether you link it to an enterprise SSO connection (`sso_connection_id`). The kind decides which clients can present the issuer's assertions and how KERNEL finds the member an assertion names.
+Every trusted issuer you register has a kind (`issuer_kind`), which is either `claude` or `idp`. An `idp` issuer works in one of two ways, depending on whether you link it to an [SSO](/info/sso) connection (`sso_connection_id`). The kind decides which clients can present the issuer's assertions and how KERNEL finds the member an assertion names.
 
 | Kind | Use it for | Clients KERNEL accepts | How KERNEL finds the member |
 | --- | --- | --- | --- |
@@ -64,6 +64,7 @@ Whatever the kind, the assertion must name an existing, active member of your KE
 
 Every kind of issuer needs these:
 
+- **Your KERNEL organization is on a paid plan** ([Hobbyist](/info/pricing) or higher, or an active trial).
 - **You're an organization admin in KERNEL** (the `org:admin` role). Members can't view or change these settings, and neither can an API key or an OAuth token. Only an admin signed in to the dashboard can, or an admin approving [express admin setup](#option-1-express-admin-setup-recommended).
 - **Everyone who connects is already a member of your KERNEL organization.** Enterprise Managed Auth never creates KERNEL accounts or adds members. An assertion for someone who isn't a member is refused, so invite people to KERNEL before you roll this out to them.
 
@@ -81,7 +82,7 @@ Express admin setup registers the trusted issuer for you from inside Claude. You
 
 <Steps>
 <Step title="Open Auto-connect setup in Claude">
-In Claude, open the [KERNEL connector](https://claude.ai/directory/kernel) and click **Set up** on the **Auto-connect** row. If the connector has tabs, the row is on the **Configuration** tab.
+In Claude, open **Organization settings** > **Connectors**, select **Kernel**, and click **Set up** under **Settings** > **Authorization** > **Auto-connect**.
 </Step>
 
 <Step title="Choose an identity source">
@@ -142,23 +143,19 @@ KERNEL identifies your organization by the issuer URL, so an assertion doesn't h
 
 <Steps>
 <Step title="Copy the issuer URL from Claude">
-In Claude, open the [KERNEL connector](https://claude.ai/directory/kernel) and click **Set up** on the **Auto-connect** row. Under **Identity source**, choose **Claude-issued**, then copy the **Issuer URL**.
+In Claude, open **Organization settings** > **Connectors**, select **Kernel**, and click **Set up** under **Settings** > **Authorization** > **Auto-connect**. Under **Identity source**, choose **Claude-issued**, then copy the **Issuer URL**.
 
 It has the form `https://identity.anthropic.com/issuers/<issuer-id>`, where `<issuer-id>` is unique to your Claude organization.
 </Step>
 
 <Step title="Add it in KERNEL">
-On the **Enterprise Managed Auth** page, add a trusted issuer and choose the `claude` kind. Paste the URL in as the issuer URL, exactly as Claude shows it.
+On the **Enterprise Managed Auth** page, click **Add issuer** and choose **Claude** under **Signed by**. Paste the URL in as the **Issuer URL**, exactly as Claude shows it.
 
-KERNEL matches the whole URL, character for character. Other Claude organizations' issuers differ from yours only in the path, so a URL with a different `<issuer-id>` is a different issuer.
-</Step>
-
-<Step title="Leave the allowed client IDs empty">
-For a Claude issuer, KERNEL accepts assertions only from Claude's own client, `https://claude.ai/oauth/mcp-oauth-client-metadata`. You don't need to enter it.
+KERNEL matches the whole URL, character for character. Other Claude organizations' issuers differ from yours only in the path, so a URL with a different `<issuer-id>` is a different issuer. For a Claude issuer, KERNEL automatically restricts assertions to Claude's own client (`https://claude.ai/oauth/mcp-oauth-client-metadata`).
 </Step>
 
 <Step title="Choose permissions and project scope">
-Choose what members can do and which project they work in. See [Permissions and project scoping](#permissions-and-project-scoping). Then save the issuer.
+Choose what members can do and which project they work in. See [Permissions and project scoping](#permissions-and-project-scoping). Then click **Add issuer**.
 </Step>
 
 <Step title="Finish in Claude">
@@ -168,7 +165,7 @@ Back in Claude's Auto-connect setup, paste your **Kernel Org ID** into the **Ten
 
 ### Add an Okta trusted issuer
 
-With an identity provider-issued assertion, your identity provider decides which of your users Claude can connect, and KERNEL matches each one to the identity they use for KERNEL single sign-on. You register it as an SSO-bound `idp` issuer: an `idp` issuer linked to your organization's enterprise SSO connection. These steps use Okta, the identity provider Claude currently supports. KERNEL accepts any identity provider that issues ID-JAG assertions and backs your organization's enterprise SSO connection.
+With an identity provider-issued assertion, your identity provider decides which of your users Claude can connect, and KERNEL matches each one to the identity they use for KERNEL single sign-on. You register it as an SSO-bound `idp` issuer: an `idp` issuer linked to your organization's [SSO](/info/sso) connection. These steps use Okta, the identity provider Claude currently supports. KERNEL accepts any identity provider that issues ID-JAG assertions and backs your organization's SSO connection.
 
 #### Configure Okta
 
@@ -183,13 +180,13 @@ Claude's Auto-connect setup shows a **Setup guide** when you choose **IdP-manage
 | **Resource identifier** | `https://mcp.onkernel.com/mcp` |
 | **Scopes** | The KERNEL [actions](/info/api-key-permissions#actions) Claude can request, such as `browsers:create` and `browsers:use`. |
 
-Use the same Okta app integration that backs your KERNEL enterprise SSO connection. Okta puts that app's identifier for the user in the assertion, and it's the one KERNEL knows the member by.
+Use the same Okta app integration that backs your KERNEL SSO connection. Okta puts that app's identifier for the user in the assertion, and it's the one KERNEL knows the member by.
 
 #### Add the issuer in KERNEL
 
 <Steps>
-<Step title="Add the issuer and link your enterprise SSO connection">
-On the **Enterprise Managed Auth** page, add a trusted issuer and choose the `idp` kind. Select your organization's active enterprise SSO connection to link it to the issuer (`sso_connection_id`). Both OIDC and SAML connections work. For a SAML connection, also enter the NameID format your identity provider sends, and its NameID qualifiers if it uses them. KERNEL checks the SAML issuer, NameID format, and qualifiers of every assertion against the issuer's settings, so they must match what your identity provider sends exactly.
+<Step title="Add the issuer and link your SSO connection">
+On the **Enterprise Managed Auth** page, click **Add issuer** and choose **Identity provider** under **Signed by**. Select your organization's active **SSO connection** to link it to the issuer (`sso_connection_id`). Both OIDC and SAML connections work. For a SAML connection, also enter the NameID format your identity provider sends, and its NameID qualifiers if it uses them. KERNEL checks the SAML issuer, NameID format, and qualifiers of every assertion against the issuer's settings, so they must match what your identity provider sends exactly.
 
 KERNEL uses the connection to find members, and rechecks on every token request that it's still active and still points at the same identity provider. If you disable or reconfigure the connection, Auto-connect stops until you update the issuer.
 </Step>
@@ -219,7 +216,7 @@ There's no step for syncing users. KERNEL links your existing members' SSO ident
 
 ### Add a generic OIDC issuer
 
-A generic OIDC issuer is an `idp` issuer with no enterprise SSO connection. Use it for a custom or internal OIDC issuer that signs ID-JAG assertions for your employees, such as an agent platform your company runs. Claude's Auto-connect doesn't use this kind.
+A generic OIDC issuer is an `idp` issuer with no SSO connection. Use it for a custom or internal OIDC issuer that signs ID-JAG assertions for your employees, such as an agent platform your company runs. Claude's Auto-connect doesn't use this kind.
 
 Before you add one, check that it meets these requirements:
 
@@ -233,7 +230,7 @@ Whoever controls a generic OIDC issuer chooses the `email` in every assertion it
 
 <Steps>
 <Step title="Add the issuer without an SSO connection">
-On the **Enterprise Managed Auth** page, add a trusted issuer and choose the `idp` kind. Don't select an enterprise SSO connection.
+On the **Enterprise Managed Auth** page, click **Add issuer** and choose **Identity provider** under **Signed by**. Leave **SSO connection** set to **None**.
 </Step>
 
 <Step title="Enter the exact issuer URL">
@@ -296,14 +293,12 @@ Project scope limits only the tokens issued through Enterprise Managed Auth. It 
 
 ### Personal projects
 
-With `per_user_project`, turn on automatic project creation to have KERNEL create each member's personal project the first time they connect.
+When you select **Personal projects** (`per_user_project`), KERNEL creates and assigns each member's personal project automatically the first time they connect.
 
 - **The name comes from the member's email address.** KERNEL takes the local part, before the `@`, and sanitizes it. It lowercases the text, replaces every character other than `a` to `z`, `0` to `9`, and the hyphen with a hyphen, collapses repeated hyphens into one, removes hyphens from both ends, and keeps at most 48 characters. `Alex.Kim@acme.com` gets a project named `alex-kim`. If nothing is left, the name is `user`. If the name is already taken in your organization, KERNEL adds a short suffix.
 - **The project follows the member, not the issuer.** A member keeps the same personal project when you replace the issuer through express admin setup, switch from a Claude issuer to an Okta one, or trust both.
 - **A deleted project is created again.** If a member's personal project is deleted, KERNEL creates a new, empty one the next time they connect and binds the member to it.
 - **An archived project stays closed.** If you archive a member's personal project, KERNEL refuses their requests with `access_denied` until you restore it. KERNEL doesn't create a replacement, because an admin closed that project on purpose.
-
-With automatic project creation off, only members who already have a personal project can connect. Everyone else is refused with `access_denied`. KERNEL never puts a member in a shared project instead.
 
 KERNEL limits how many personal projects it creates for one organization, and stops creating new ones at the limit. Archived projects count toward it, and deleted ones don't, so delete personal projects you no longer need.
 
@@ -369,15 +364,15 @@ Start with Claude's **Test connection** button, under **Connection status** in t
 | | `aud_tenant` isn't your organization. | Enter your **Kernel Org ID** wherever Claude or Okta asks for a tenant ID. |
 | | `client_id` isn't allowed for the issuer. | For an `idp` issuer, add the client ID to its allowed client IDs. For Claude through Okta, that's `https://claude.ai/oauth/mcp-oauth-client-metadata`, registered in Okta too. A generic OIDC issuer accepts confidential clients only. |
 | | Claude-issued or generic OIDC: no active member of your KERNEL organization has the assertion's `email` as an address that's verified or on an email domain your organization has verified. | Invite the person to your KERNEL organization, or have them verify that address on their KERNEL account. |
-| | SSO-bound `idp`: the assertion's subject isn't linked to a member. The subject is `sub` for an OIDC connection and the NameID in `sub_id` for a SAML connection. | Have the person sign in to KERNEL through SSO. KERNEL links their identity automatically. Check that Okta's resource app is the one your KERNEL enterprise SSO connection uses. |
-| | The enterprise SSO connection linked to the issuer was disabled or changed. | Reactivate the connection, or edit the issuer to select the current one. |
+| | SSO-bound `idp`: the assertion's subject isn't linked to a member. The subject is `sub` for an OIDC connection and the NameID in `sub_id` for a SAML connection. | Have the person sign in to KERNEL through SSO. KERNEL links their identity automatically. Check that Okta's resource app is the one your KERNEL SSO connection uses. |
+| | The SSO connection linked to the issuer was disabled or changed. | Reactivate the connection, or edit the issuer to select the current one. |
 | | The assertion expired, or was presented before. | Run **Test connection** again. Each run uses a new assertion. |
 | `invalid_target` | The request's `resource` isn't `https://mcp.onkernel.com/mcp`. | Check that the connector's URL in Claude is `https://mcp.onkernel.com/mcp`, and set **Resource identifier** in Okta to the same value. |
 | `invalid_scope` | The request names a scope KERNEL doesn't know, or an empty scope. | In Okta, list only KERNEL [actions](/info/api-key-permissions#actions) under **Scopes**. |
 | | No action is in the member's permissions and in every scope list at once. | Pick an action the member needs, such as `browsers:use`. In **Test connection**, check whether it's in the `scope` Claude sent and in the assertion's `scope` claim, then check the issuer's permissions for the member's role in KERNEL. Add it to each one that leaves it out: the issuer's permissions in KERNEL, and the scopes Okta allows. |
 | `access_denied` | The issuer's selected project is archived or deleted. | Restore the project if it's archived, or edit the issuer to select another one. |
 | | The member's personal project is archived. | Restore it. |
-| | The member has no personal project and automatic project creation is off. | Turn on automatic project creation for the issuer. |
+| | The member has no personal project and `jit_project_auto_create` was disabled via the API. | Re-save the issuer in the dashboard or set `jit_project_auto_create: true` via the API. |
 | | During express admin setup: you aren't an admin of the organization you chose. | Ask an organization admin to run the setup, or choose a different organization. |
 | `issuer_in_use` | Another KERNEL organization has registered this issuer URL. | If you own the other organization, remove the issuer there first. Otherwise, [contact support](/info/support). |
 | `temporarily_unavailable` | KERNEL couldn't verify the member's account or fetch the issuer's signing keys. | Retry. Claude presents a new assertion on the next request. |
