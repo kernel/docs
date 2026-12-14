@@ -3,29 +3,16 @@ title: "Stay Logged In"
 description: "Use Vault + Fill and Profiles to check login, refresh expired sessions, and share authenticated state across runs"
 ---
 
-Use [Profiles](/browsers/profiles) to reuse authenticated browser state and [Fill from Vault](/auth/fill-from-vault) to log in when needed. Choose on-demand refresh when a task needs login, or scheduled refresh to keep the Profile warm between runs. Scheduled refresh can use a script, an agent loop, or a KERNEL App.
+[Profiles](/browsers/profiles) persist authenticated browser state across runs, including cookies, local storage, and session data.
+Save a Profile after login so later tasks can start already signed in.
+Refresh that state on demand or keep it warm on a schedule.
 
-## The core pattern
-
-A Profile is a point-in-time snapshot of cookies and browser state.
-A Vault holds encrypted credentials your browser can fill.
-Websites expire sessions over time. Build on these KERNEL primitives by repeating one four-step cycle to keep accounts logged in.
-
-<img
-  className="block dark:hidden"
-  src="/images/auth/stay-logged-in-pattern.svg"
-  alt="On-demand and scheduled kept-warm refresh writers inside a single-writer lock boundary (save_changes: true) saving into a central signed-in Profile snapshot, which parallel read-only browser runs (save_changes: false) load and loop back to refresh when a session expires."
-/>
-<img
-  className="hidden dark:block"
-  src="/images/auth/stay-logged-in-pattern-dark.svg"
-  alt="On-demand and scheduled kept-warm refresh writers inside a single-writer lock boundary (save_changes: true) saving into a central signed-in Profile snapshot, which parallel read-only browser runs (save_changes: false) load and loop back to refresh when a session expires."
-/>
+## Save auth state to a Profile
 
 Create a Profile and [collect the account's credentials](/auth/fill-from-vault#how-it-works) into a Vault in the same project.
 
 <Steps>
-  <Step title="Load the Profile and Vault">
+  <Step title="Attach the Profile and Vault">
     Create a browser with the account's Profile and Vault. Set `save_changes: true` on the browser that owns Profile writes.
   </Step>
   <Step title="Check whether you're signed in">
@@ -43,16 +30,28 @@ Create a Profile and [collect the account's credentials](/auth/fill-from-vault#h
   Playwright's `browser.close()` doesn't save a KERNEL Profile. Save explicitly, or delete the KERNEL browser with `save_changes: true` enabled. Closing only the CDP connection doesn't persist state.
 </Warning>
 
-## Choose when to refresh
+## Keeping a Profile fresh
 
-| On-demand refresh | Scheduled refresh |
-| --- | --- |
-| **Best for:** agents that encounter login during a task | **Best for:** recurring jobs or workflows that keep Profiles warm between runs using a script, an agent loop, or a KERNEL App |
-| **When login runs:** before work or when a session expires | **When login runs:** on a cadence, after checking whether refresh is needed |
-| **Parallel workers:** one pre-flight writer prepares the Profile, then workers open read-only | **Parallel workers:** one scheduled writer refreshes the Profile; existing workers reopen to load it |
-| **Human-in-the-loop MFA:** the agent pauses and asks the account owner | **Human-in-the-loop MFA:** the job stops and notifies the account owner |
+A Profile is a point-in-time snapshot. Websites expire cookies and tokens over time. Running browsers keep the snapshot they loaded; they don't pick up saves from other browsers.
 
-Both patterns check authentication before work. A scheduled refresh doesn't guarantee that the website will keep its session valid until the next task.
+You can refresh a Profile **on demand**, or **keep it warm on a schedule** with a script, an agent loop, or a KERNEL App.
+
+<img
+  className="block dark:hidden"
+  src="/images/auth/stay-logged-in-pattern.svg"
+  alt="On-demand and scheduled kept-warm refresh writers inside a single-writer lock boundary (save_changes: true) saving into a central signed-in Profile snapshot, which parallel read-only browser runs (save_changes: false) load and loop back to refresh when a session expires."
+/>
+<img
+  className="hidden dark:block"
+  src="/images/auth/stay-logged-in-pattern-dark.svg"
+  alt="On-demand and scheduled kept-warm refresh writers inside a single-writer lock boundary (save_changes: true) saving into a central signed-in Profile snapshot, which parallel read-only browser runs (save_changes: false) load and loop back to refresh when a session expires."
+/>
+
+| | On-demand | Kept warm |
+| --- | --- | --- |
+| **Pros** | No background browser cost while accounts are idle. Users can complete SMS, email, or push MFA during the task. | Tasks can start work without waiting for login. Predictable scripts can be fast and inexpensive for fixed sites. |
+| **Cons** | The first task after expiry waits for login. Parallel workers need a per-Profile writer lock to avoid simultaneous logins. | Uses browser minutes even when no task runs. SMS, email, or push MFA requires pausing and notifying the user. Tasks still verify login in case the site expired early. |
+| **Best for** | Interactive agents, many accounts used sporadically, or sites that occasionally ask for human MFA. | Recurring jobs or latency-sensitive tasks on sites with predictable login and TOTP flows. |
 
 ## On-demand login and parallel fan-out
 
@@ -125,3 +124,17 @@ Select the configured SSO provider and workspace. If the intended identity is am
 Never retry rejected credentials in a loop. Invoke the credential item's advertised [`collect` operation](/vaults/credentials#collect-values-from-the-user) to update credentials through a hosted form. Share the collection URL only with the intended user, outside the agent-controlled browser. Continue after collection and verify the new login before saving.
 
 If the website shows an account-lock screen, stop until the account owner resolves it. Repeated login attempts can extend the lockout.
+
+## Next steps
+
+<CardGroup cols={3}>
+  <Card title="Fill from Vault" icon="vault" href="/auth/fill-from-vault">
+    Collect credentials and fill login forms without passing secrets to your agent.
+  </Card>
+  <Card title="Save and Reuse Profile State" icon="floppy-disk" href="/browsers/profiles/save-and-reuse">
+    Save a running browser and reconnect after Chromium restarts.
+  </Card>
+  <Card title="Profile Sharing and Concurrency" icon="browser" href="/browsers/profiles/concurrency">
+    Coordinate writers and load read-only snapshots for parallel workers.
+  </Card>
+</CardGroup>
