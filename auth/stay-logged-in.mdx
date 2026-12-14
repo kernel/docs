@@ -9,32 +9,30 @@ refresh that state on demand or keep it warm on a schedule.
 
 ## Save auth state to a Profile
 
-[create the profile first](/browsers/profiles/save-and-reuse#1-create-a-profile), then [collect the account's credentials](/auth/fill-from-vault#how-it-works) into a vault in the same project. attaching a profile does not create it: `POST /browsers` returns `400` or `404` if it doesn't exist.
-
-use a dedicated login-and-save browser, or set `save_changes: false` and save explicitly right after login. deleting a browser with `save_changes: true` saves again and can overwrite an earlier login snapshot if the site logged out during the task. `false` still allows explicit saves without overwriting the profile on delete.
+[create a profile](/browsers/profiles/save-and-reuse#1-create-a-profile) and [collect the account's credentials](/auth/fill-from-vault#how-it-works) into a vault in the same project:
 
 <Steps>
   <Step title="Attach the Profile and Vault">
-    attach the existing profile and vault. use `save_changes: true` for a dedicated login browser, or `false` for a task browser with explicit saves.
+    create a browser with the profile and vault attached.
   </Step>
   <Step title="Check whether you're signed in">
-    open the target site and look for evidence of authentication, such as the account menu. continue the task if you're signed in. if the page is ambiguous, inspect it before deciding to log in.
+    open the target site and check for an account menu or another sign that you're signed in.
   </Step>
   <Step title="Fill and submit if needed">
-    verify the page's url and origin, then invoke the vault item's [`fill` operation](/vaults/fill) with field names and selectors. submit the form and confirm authentication on the page. use the guidance below for additional login screens.
+    verify the page's url and origin, then invoke the vault item's [`fill` operation](/vaults/fill) with field names and selectors. submit if needed and confirm authentication on the page.
   </Step>
   <Step title="Save the Profile right after login">
-    [save the running browser to the profile](/browsers/profiles/save-and-reuse#save-a-running-browser-to-a-profile) as soon as login succeeds. delete a dedicated login browser after saving, or reconnect your browser client before continuing other work.
+    [save the running browser to the profile](/browsers/profiles/save-and-reuse#save-a-running-browser-to-a-profile) as soon as login succeeds.
   </Step>
 </Steps>
 
-see [save models](/browsers/profiles/save-and-reuse#choose-a-save-model), [connection cleanup](/browsers/profiles/save-and-reuse#3-use-and-delete-the-browser), and [reconnecting after a save](/browsers/profiles/save-and-reuse#what-restarting-the-browser-means-for-your-automation) for the lifecycle details.
+<Tip>
+  use a dedicated login browser with `save_changes: true` (delete it after saving), or keep `save_changes: false` on a longer-running task browser and save explicitly right after login so teardown won't overwrite a good snapshot if the site logs out later. see [save models](/browsers/profiles/save-and-reuse#choose-a-save-model), [connection cleanup](/browsers/profiles/save-and-reuse#3-use-and-delete-the-browser), and [reconnecting after a save](/browsers/profiles/save-and-reuse#what-restarting-the-browser-means-for-your-automation).
+</Tip>
 
 ## Keeping a Profile fresh
 
-a profile is a point-in-time snapshot. websites expire cookies and tokens over time. running browsers keep the snapshot they loaded; see [running-browser behavior](/browsers/profiles/concurrency#understand-running-browser-behavior) before sharing a profile.
-
-you can refresh a profile **on demand**, or **keep it warm on a schedule** with a script, an agent loop, or a KERNEL app.
+a profile is a point-in-time snapshot, and websites expire cookies and tokens over time. you can refresh a profile **on demand**, or **keep it warm on a schedule** with a script, an agent loop, or a KERNEL app.
 
 <img
   className="block dark:hidden"
@@ -63,7 +61,9 @@ use one pre-flight browser to prepare authenticated state before parallel worker
 4. delete the writer before releasing the lock. deletion can save again, so it must finish before another writer takes over.
 5. start workers with the saved profile and `save_changes: false`. attach the vault only to workers authorized to use its credentials.
 
-read-only workers don't write back to the profile, but they can still change the website's account state. test whether your target site allows parallel sessions.
+<Note>
+  read-only workers don't write back to the profile, but they can still change the website's account state. test whether your target site allows parallel sessions.
+</Note>
 
 ### Handle mid-batch expiry
 
