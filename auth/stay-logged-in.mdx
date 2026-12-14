@@ -3,7 +3,7 @@ title: "Stay Logged In"
 description: "Use Vault + Fill and Profiles to check login, refresh expired sessions, and share authenticated state across runs"
 ---
 
-Use [Profiles](/browsers/profiles) to reuse authenticated browser state and [Fill from Vault](/auth/fill-from-vault) to log in when needed. Choose on-demand refresh for agents or scheduled refresh for fixed-site scripts.
+Use [Profiles](/browsers/profiles) to reuse authenticated browser state and [Fill from Vault](/auth/fill-from-vault) to log in when needed. Choose on-demand refresh when a task needs login, or scheduled refresh to keep the Profile warm between runs. Scheduled refresh can use a script, an agent loop, or a KERNEL App.
 
 ## How persistent auth works
 
@@ -44,7 +44,7 @@ Create a Profile and [collect the account's credentials](/auth/fill-from-vault#h
 
 | On-demand refresh | Scheduled refresh |
 | --- | --- |
-| **Best for:** agents that encounter login during a task | **Best for:** fixed-site scripts and recurring jobs |
+| **Best for:** agents that encounter login during a task | **Best for:** recurring jobs or workflows that keep Profiles warm between runs using a script, an agent loop, or a KERNEL App |
 | **When login runs:** before work or when a session expires | **When login runs:** on a cadence, after checking whether refresh is needed |
 | **Parallel workers:** one pre-flight writer prepares the Profile, then workers open read-only | **Parallel workers:** one scheduled writer refreshes the Profile; existing workers reopen to load it |
 | **Human-in-the-loop MFA:** the agent pauses and asks the account owner | **Human-in-the-loop MFA:** the job stops and notifies the account owner |
@@ -77,7 +77,9 @@ Don't save a stale worker's snapshot. Running browsers don't receive Profile upd
 
 ## Scheduled profile refresh
 
-Run a Playwright, [Browser REPL](/browsers/repl), or [KERNEL App](/apps/develop) script on a cadence from your scheduler. Each run takes the per-Profile writer lock, loads the Profile and Vault, and checks login. When needed, it fills and submits the login, verifies success, and saves immediately. Delete the writer before releasing the lock.
+A scheduled job can run a Playwright or [Browser REPL](/browsers/repl) script, or a lightweight agent loop. Use a script for a small, fixed set of predictable sites. Use an agent loop when login screens vary across many sites. Run either from your own scheduler, or deploy it as a [KERNEL App](/apps/develop) and invoke it on a cadence.
+
+Each run takes the per-Profile writer lock, loads the Profile and Vault, and checks login. When needed, it fills and submits the login, verifies success, and saves immediately. Delete the writer before releasing the lock.
 
 Choose a cadence that fits the site's session lifetime. Use these five safety checks:
 
@@ -88,7 +90,7 @@ Choose a cadence that fits the site's session lifetime. Use these five safety ch
 5. **Save the Profile right after login.** Verify authentication before saving and reconnect your browser client afterward.
 
 <Note>
-  [TODO] Add full runnable TypeScript and Python scheduled refresh examples for Playwright and Browser REPL, plus KERNEL App deployment and scheduler invocation.
+  [TODO] Add full runnable TypeScript and Python scheduled refresh examples for scripts and lightweight agent loops, including Playwright, Browser REPL, KERNEL App deployment, and scheduler invocation.
 </Note>
 
 ## Handling real-world login screens
