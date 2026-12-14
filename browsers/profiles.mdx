@@ -1,25 +1,25 @@
 ---
 title: "Profiles"
 sidebarTitle: "Overview"
-description: "Persist and reuse browser state across browser sessions"
+description: "persist and reuse browser state across browser sessions"
 ---
 
-Browser Profiles persist cookies, site data, open tabs, and preferences across browser sessions. Use them to resume workflows, maintain a browser identity, share seeded state with parallel workers, or launch an authenticated browser.
+browser profiles persist cookies, site data, open tabs, and preferences across browser sessions. use them to resume workflows, maintain a browser identity, share seeded state with parallel workers, or launch an authenticated browser.
 
-You can create, load, and save Profiles through the SDK, API, CLI, or MCP server. Pair a Profile with [Vault + Fill](/auth/fill-from-vault) to log in without sending secrets to your agent. Follow [Stay Logged In](/auth/stay-logged-in) to check authentication and save the Profile after login.
+you can create, load, and save profiles through the sdk, api, cli, or mcp server. pair a profile with [Fill from Vault](/auth/fill-from-vault) to log in without sending secrets to your agent. follow [stay logged in](/auth/stay-logged-in) to check authentication and save the profile after login.
 
 ## What profiles preserve
 
-Profiles capture the browser's user-data directory, including:
+profiles capture the browser's user-data directory, including:
 
-- Cookies and authenticated sessions
-- Local storage and other site data
-- Open tabs and browsing state
-- Browser preferences stored by Chromium
+- cookies and authenticated sessions
+- local storage and other site data
+- open tabs and browsing state
+- browser preferences stored by Chromium
 
-KERNEL encrypts stored profile data at rest with AES-256 envelope encryption. Each profile's data key is wrapped by a key in KERNEL's cloud provider key management service and bound to your organization, so a stored profile can only be decrypted for the organization that owns it. Organizations on paid plans get a dedicated key; organizations on the Free plan share one. KERNEL holds these keys and decrypts a profile when it loads it into a browser, so this isn't end-to-end encryption with a key only you hold. See [Security](/security) for more on how KERNEL protects your data.
+KERNEL encrypts stored profile data at rest with AES-256 envelope encryption. each profile's data key is wrapped by a key in KERNEL's cloud provider key management service and bound to your organization, so a stored profile can only be decrypted for the organization that owns it. organizations on paid plans get a dedicated key; organizations on the free plan share one. KERNEL holds these keys and decrypts a profile when it loads it into a browser, so this isn't end-to-end encryption with a key only you hold. see [security](/security) for more on how KERNEL protects your data.
 
-A profile's `name` must be unique within its [project](/info/projects), but you can reuse the same name in another project.
+a profile's `name` must be unique within its [project](/info/projects), but you can reuse the same name in another project.
 
 ## How profiles work
 
@@ -30,37 +30,37 @@ A profile's `name` must be unique within its [project](/info/projects), but you 
 <span id="override-opening-existing-tabs-in-a-new-session" />
 <span id="loading-a-profile-into-an-existing-browser" />
 
-Each browser loads a snapshot of the profile when you attach it. Changes made in that browser remain isolated unless you enable `save_changes`. When the KERNEL browser is deleted or times out, KERNEL replaces the stored profile with that browser's complete state.
+each browser loads a snapshot of the profile when you attach it. changes stay local until you save explicitly or enable `save_changes` for an automatic teardown save. see [save models](/browsers/profiles/save-and-reuse#choose-a-save-model) to choose which browser state you retain.
 
 <Steps>
   <Step title="Create a profile">
-    Create a named Profile for the user, account, or workflow whose state you want to preserve.
+    create a named profile for the user, account, or workflow whose state you want to preserve.
   </Step>
   <Step title="Attach it to a browser">
-    Start a browser with the profile to load its saved state. Add `save_changes: true` when you want changes from this browser to persist.
+    start a browser with the profile to load its saved state. add `save_changes: true` when you want changes from this browser to persist.
   </Step>
   <Step title="Delete the browser to save">
-    Deleting the KERNEL browser persists its state when `save_changes` is enabled. Closing only the Playwright or CDP connection doesn't save it. You can also [save a running browser](/browsers/profiles/save-and-reuse#save-a-running-browser-to-a-profile) to a profile without deleting it.
+    deleting the KERNEL browser persists its state when `save_changes` is enabled. closing only the Playwright or cdp connection doesn't save it. you can also [save a running browser](/browsers/profiles/save-and-reuse#save-a-running-browser-to-a-profile) to a profile without deleting it.
   </Step>
   <Step title="Reuse the snapshot">
-    Attach the profile to future browsers to continue with the saved state.
+    attach the profile to future browsers to continue with the saved state.
   </Step>
 </Steps>
 
-For a complete implementation, see [Save and reuse state](/browsers/profiles/save-and-reuse).
+for a complete implementation, see [save and reuse state](/browsers/profiles/save-and-reuse).
 
 <span id="choose-the-right-primitive" />
 
 ## Combine profiles with authentication
 
-Profiles preserve browser state. Vaults let your agent or script fill login forms without receiving stored sensitive values. Your workflow checks authentication and decides when to log in again.
+profiles preserve browser state. vaults let your agent or script fill login forms without receiving stored sensitive values. your workflow checks authentication and decides when to log in again.
 
-| Capability | Role in the workflow | How it works with profiles |
+| capability | role in the workflow | how it works with profiles |
 | --- | --- | --- |
-| Browser Profiles | Preserve cookies, site data, tabs, and preferences between sessions | Provide the durable browser state that authentication tools can update |
-| [Vaults](/vaults/overview) | Let an agent fill login forms without receiving raw credential values | Pair with a profile to preserve the authenticated state after the agent signs in |
+| browser profiles | preserve cookies, site data, tabs, and preferences between sessions | provide the durable browser state that authentication tools can update |
+| [vaults](/vaults/overview) | let an agent fill login forms without receiving raw credential values | pair with a profile to preserve the authenticated state after the agent signs in |
 
-Use one writer browser to log in through Vault + Fill, then save the Profile immediately. Later browsers reuse the resulting cookies and site data. See [Stay Logged In](/auth/stay-logged-in) for on-demand login and scheduled refresh patterns.
+use one writer browser to log in through Fill from Vault, then save the profile immediately. later browsers reuse the resulting cookies and site data. see [stay logged in](/auth/stay-logged-in) for on-demand login and scheduled refresh patterns.
 
 <span id="snapshot-and-concurrency-model" />
 
@@ -68,24 +68,24 @@ Use one writer browser to log in through Vault + Fill, then save the Profile imm
 
 <span id="prevent-concurrent-profile-writes" />
 
-Choose a topology based on whether tasks need live shared state or isolated browser sessions:
+choose a topology based on whether tasks need live shared state or isolated browser sessions:
 
-| Concurrent need | Recommendation |
+| concurrent need | recommendation |
 | --- | --- |
-| Run tasks for the same end user | Use one profiled browser with one tab per task; headful, non-GPU browsers can use `16GiB` instead of the `8GiB` default for tab-heavy workloads |
-| Give many browsers the same starting state | Load one profile without `save_changes` |
-| Persist changes from one browser | Enable `save_changes` only on that browser |
-| Give independent writers durable state | Give each writer its own profile |
-| Combine selected state from several browsers | Transfer the required cookies or storage explicitly |
+| run tasks for the same end user | use one profiled browser with one tab per task; headful, non-gpu browsers can use `16GiB` instead of the `8GiB` default for tab-heavy workloads |
+| give many browsers the same starting state | load one profile without `save_changes` |
+| persist changes from one browser | enable `save_changes` only on that browser |
+| give independent writers durable state | give each writer its own profile |
+| combine selected state from several browsers | transfer the required cookies or storage explicitly |
 
-Each browser session loads its own profile snapshot. Profiles don't synchronize changes between running browsers:
+each browser session loads its own profile snapshot. profiles don't synchronize changes between running browsers:
 
-- A running browser doesn't receive changes saved by another browser.
-- Only one browser can safely write to a profile at a time.
-- Saving replaces the complete profile; it doesn't merge state from multiple browsers.
-- A profile configured directly on a [browser pool](/browsers/pools#profiles-with-browser-pools) is read-only.
+- a running browser doesn't receive changes saved by another browser.
+- only one browser can safely write to a profile at a time.
+- saving replaces the complete profile; it doesn't merge state from multiple browsers.
+- a profile configured directly on a [browser pool](/browsers/pools#profiles-with-browser-pools) is read-only.
 
-See [Sharing and concurrency](/browsers/profiles/concurrency) before using one profile across workers or browser pools.
+see [sharing and concurrency](/browsers/profiles/concurrency) before using one profile across workers or browser pools.
 
 ## Common agent patterns
 
@@ -93,16 +93,16 @@ See [Sharing and concurrency](/browsers/profiles/concurrency) before using one p
 <span id="multi-site-workflows" />
 <span id="user-to-profile-mapping" />
 
-Profiles support several agent architectures beyond authentication:
+profiles support several agent architectures beyond authentication:
 
-- **Resume a workflow**: save state at the end of one run and load it into the next.
-- **Maintain an end-user identity**: assign one profile to each user or account your application serves.
-- **Run concurrent tasks for one user**: keep one browser for that user and open a tab for each task so they share live identity state.
-- **Seed parallel workers**: let many browsers load the same baseline without writing it back.
-- **Reuse multi-site authentication**: log in to several sites with one Vault and save their authenticated state to one Profile.
-- **Reduce bot challenges**: pair stable profile state with a consistent proxy so a site sees a returning browser.
+- **resume a workflow**: save state at the end of one run and load it into the next.
+- **maintain an end-user identity**: assign one profile to each user or account your application serves.
+- **run concurrent tasks for one user**: keep one browser for that user and open a tab for each task so they share live identity state.
+- **seed parallel workers**: let many browsers load the same baseline without writing it back.
+- **reuse multi-site authentication**: log in to several sites with one vault and save their authenticated state to one profile.
+- **reduce bot challenges**: pair stable profile state with a consistent proxy so a site sees a returning browser.
 
-See [Patterns for AI agents](/browsers/profiles/agent-patterns) for the recommended profile topology for each case.
+see [patterns for ai agents](/browsers/profiles/agent-patterns) for the recommended profile topology for each case.
 
 ## Next steps
 
@@ -112,12 +112,12 @@ See [Patterns for AI agents](/browsers/profiles/agent-patterns) for the recommen
 
 <CardGroup cols={3}>
   <Card title="Save and reuse state" icon="floppy-disk" href="/browsers/profiles/save-and-reuse">
-    Create, load, save, rename, and reuse a profile.
+    create, load, save, rename, and reuse a profile.
   </Card>
   <Card title="Sharing and concurrency" icon="arrows-split-up-and-left" href="/browsers/profiles/concurrency">
-    Safely use profiles with parallel browsers and pools.
+    safely use profiles with parallel browsers and pools.
   </Card>
   <Card title="Patterns for AI agents" icon="robot" href="/browsers/profiles/agent-patterns">
-    Choose a profile model for workflows, users, and workers.
+    choose a profile model for workflows, users, and workers.
   </Card>
 </CardGroup>

@@ -1,40 +1,42 @@
 ---
 title: "Browser Profile Patterns for AI Agents"
 sidebarTitle: "Patterns for AI Agents"
-description: "Choose a browser profile architecture for agent workflows, users, accounts, and parallel workers"
+description: "choose a browser profile architecture for agent workflows, users, accounts, and parallel workers"
 ---
 
-Choose profile boundaries based on who owns the browser identity and which process can write durable state. Don't use one shared writable profile for unrelated users, accounts, or concurrent agents.
+choose profile boundaries based on who owns the browser identity and which process can write durable state. don't share a writable profile across unrelated accounts or concurrent agents.
+
+[create each profile first](/browsers/profiles/save-and-reuse#1-create-a-profile), before attaching it to a browser. `POST /browsers` doesn't create profiles and returns `400` or `404` when the profile is missing. for authentication, use a dedicated login-and-save browser or `save_changes: false` with an explicit post-login save. deleting a `save_changes: true` browser saves again and can overwrite that earlier snapshot if the site logged out later; `false` still permits explicit saves.
 
 ## Choose a profile topology
 
-| Workflow | Profile topology | Writer model |
+| workflow | profile topology | writer model |
 | --- | --- | --- |
-| One recurring agent | One profile for the workflow | The active run writes when it finishes |
-| SaaS product acting for end users | One profile per user or connected account | One writer per profile |
-| Concurrent tasks for one end user | One profiled browser for the user, one tab per task | The shared browser writes |
-| Parallel workers with a common baseline | One shared read-only profile | A separate setup job updates the baseline |
-| Multi-site workflow for one identity | One Profile and one Vault for the user's site accounts | One workflow writer checks login and saves |
-| Independent agents with durable state | One profile per agent | Each agent writes only its own profile |
+| one recurring agent | one profile for the workflow | the active run writes when it finishes |
+| saas product acting for end users | one profile per user or connected account | one writer per profile |
+| concurrent tasks for one end user | one profiled browser for the user, one tab per task | the shared browser writes |
+| parallel workers with a common baseline | one shared read-only profile | a separate setup job updates the baseline |
+| multi-site workflow for one identity | one profile and one vault for the user's site accounts | one workflow writer checks login and saves |
+| independent agents with durable state | one profile per agent | each agent writes only its own profile |
 
 ## Resume a workflow across runs
 
-Use one profile for a recurring workflow when the next run needs cookies, site data, tabs, or preferences created by the previous run.
+use one profile for a recurring workflow when the next run needs cookies, site data, tabs, or preferences created by the previous run.
 
-1. Start the active run with `save_changes: true`.
-2. Complete the browser work.
-3. Delete the KERNEL browser to save its complete state.
-4. Load the profile when the next run starts.
+1. start the active run with `save_changes: true`.
+2. complete the browser work.
+3. delete the KERNEL browser to save its complete state.
+4. load the profile when the next run starts.
 
-Only one run can safely write at a time. If runs can overlap, serialize them or use a separate profile for each run. See [Sharing and concurrency](/browsers/profiles/concurrency).
+only one run can safely write at a time. if runs can overlap, serialize them or use a separate profile for each run. see [sharing and concurrency](/browsers/profiles/concurrency).
 
 ## Map users or accounts to profiles
 
-When your product acts for many users, give each user or connected account its own profile. This keeps identities isolated and makes ownership explicit.
+when your product acts for many users, give each user or connected account its own profile. this keeps identities isolated and makes ownership explicit.
 
-Use one profile per **user** when all of that user's accounts are intentionally available in the same browser. Use one profile per **connected account** when accounts need separate cookies, proxies, permissions, or lifecycles.
+use one profile per **user** when all of that user's accounts are intentionally available in the same browser. use one profile per **connected account** when accounts need separate cookies, proxies, permissions, or lifecycles.
 
-For concurrent tasks acting as one user, keep that user's browser running and open one tab per task. The tabs share a live cookie jar and persistent origin storage, which avoids creating several browser sessions from stale copies of the same profile. Create another browser only when the task needs its own browser-level configuration or isolation boundary.
+for concurrent tasks acting as one user, keep that user's browser running and open one tab per task. the tabs share a live cookie jar and persistent origin storage, which avoids creating several browser sessions from stale copies of the same profile. create another browser only when the task needs its own browser-level configuration or isolation boundary.
 
 <CodeGroup>
 ```typescript TypeScript
@@ -43,19 +45,22 @@ const userId = 'user-8f21c3';
 const browser = await kernel.browsers.create({
   profile: {
     name: userId,
-    save_changes: true,
+    save_changes: false,
   },
   stealth: true,
 });
 ```
 
 ```python Python
+from kernel import AsyncKernel
+
+kernel = AsyncKernel()
 user_id = "user-8f21c3"
 
 browser = await kernel.browsers.create(
     profile={
         "name": user_id,
-        "save_changes": True,
+        "save_changes": False,
     },
     stealth=True,
 )
@@ -67,7 +72,7 @@ userID := "user-8f21c3"
 browser, err := client.Browsers.New(ctx, kernel.BrowserNewParams{
 	Profile: shared.BrowserProfileParam{
 		Name:        kernel.String(userID),
-		SaveChanges: kernel.Bool(true),
+		SaveChanges: kernel.Bool(false),
 	},
 	Stealth: kernel.Bool(true),
 })
@@ -79,9 +84,9 @@ if err != nil {
 
 ## Reuse one identity across sites
 
-Use one Profile and one Vault when a workflow intentionally shares one user's accounts across several sites. Store a separate credential item for each site in that Vault. Every attached browser can use every item, so don't include accounts outside that user's access boundary.
+use one profile and one vault when a workflow intentionally shares one user's accounts across several sites. store a separate credential item for each site in that vault. every attached browser can use every item, so don't include accounts outside that user's access boundary.
 
-Create a Profile named `research-account` and a Vault with the same name in the same project. Collect separate login items for `mail.google.com` and `github.com` through [Fill from Vault](/auth/fill-from-vault). These focused snippets attach both resources to one writer browser; they don't perform login. Use an initialized SDK client: `kernel` in TypeScript, `kernel` from `AsyncKernel` in Python, or `client` and `ctx` in Go.
+create a profile named `research-account` and a vault with the same name in the same project. collect separate login items for `mail.google.com` and `github.com` through [Fill from Vault](/auth/fill-from-vault). these focused snippets attach both resources to a browser that saves only explicitly; they don't perform login. use an initialized sdk client: `kernel` in TypeScript, `kernel` from `AsyncKernel` in Python, or `client` and `ctx` in Go.
 
 <CodeGroup>
 ```typescript TypeScript
@@ -89,7 +94,7 @@ const profileName = 'research-account';
 const vaultName = 'research-account';
 
 const kernelBrowser = await kernel.browsers.create({
-  profile: { name: profileName, save_changes: true },
+  profile: { name: profileName, save_changes: false },
   vaults: [{ name: vaultName }],
   start_url: 'https://mail.google.com',
   stealth: true,
@@ -101,7 +106,7 @@ profile_name = "research-account"
 vault_name = "research-account"
 
 kernel_browser = await kernel.browsers.create(
-    profile={"name": profile_name, "save_changes": True},
+    profile={"name": profile_name, "save_changes": False},
     vaults=[{"name": vault_name}],
     start_url="https://mail.google.com",
     stealth=True,
@@ -115,7 +120,7 @@ vaultName := "research-account"
 kernelBrowser, err := client.Browsers.New(ctx, kernel.BrowserNewParams{
 	Profile: shared.BrowserProfileParam{
 		Name:        kernel.String(profileName),
-		SaveChanges: kernel.Bool(true),
+		SaveChanges: kernel.Bool(false),
 	},
 	Vaults:   []kernel.VaultReferenceParam{{Name: kernel.String(vaultName)}},
 	StartURL: kernel.String("https://mail.google.com"),
@@ -127,32 +132,23 @@ if err != nil {
 ```
 </CodeGroup>
 
-In this browser, check login on the mail site, authorize its origin, and use its Vault item if needed. Verify authentication and save the Profile immediately. Reconnect after the save, then visit `https://github.com` in the same browser and repeat with that site's credential item. The next run loads the saved state for both sites, subject to each site's session expiry.
+in this browser, check login on the mail site, authorize its origin, and use its vault item if needed. verify authentication and save the profile immediately. reconnect after the save, then visit `https://github.com` in the same browser and repeat with that site's credential item. the next run loads the saved state for both sites, subject to each site's session expiry.
 
-Delete the writer browser before another writer takes over. Follow [Stay Logged In](/auth/stay-logged-in) for single-writer coordination, Profile save, and read-only fan-out.
+delete the writer browser before another writer takes over. follow [stay logged in](/auth/stay-logged-in) for single-writer coordination, profile save, and read-only fan-out.
 
-A Profile restores the tabs present when you saved it. Set `start_url` when your agent must begin on a specific page. See [Control the starting tab](/browsers/profiles/save-and-reuse#control-the-starting-tab).
+a profile restores the tabs present when you saved it. set `start_url` when your agent must begin on a specific page. see [control the starting tab](/browsers/profiles/save-and-reuse#control-the-starting-tab).
 
 ## Seed parallel workers
 
-Use a shared read-only profile when many agents need the same starting environment but shouldn't contribute changes back to it.
+use a shared read-only profile when many agents need the same starting environment but shouldn't contribute changes back to it.
 
-- Prepare the baseline with one designated writer.
-- Start workers without `save_changes`.
-- Give a worker its own profile if it needs durable output.
-- Use a consistent proxy with the profile when maintaining a stable site identity matters.
+- prepare the baseline with one designated writer.
+- start workers without `save_changes`.
+- give a worker its own profile if it needs durable output.
+- use a consistent proxy with the profile when maintaining a stable site identity matters.
 
-This model works well for repeatable test fixtures, preconfigured preferences, and authenticated read-only jobs.
+this model works well for repeatable test fixtures, preconfigured preferences, and authenticated read-only jobs.
 
 ## Refresh authentication safely
 
-A browser doesn't receive authentication state saved after it starts. When your login workflow refreshes a Profile, new browsers load the refreshed state, but active browsers keep their original snapshot. Follow [Stay Logged In](/auth/stay-logged-in) to coordinate a single writer and reopen read-only workers after refresh.
-
-For an active workflow, choose one of these approaches:
-
-- When concurrent work can share the active browser, open another tab instead of another browser session.
-- Finish the current task, delete the browser, and start another browser with the refreshed profile.
-- If the browser started without a profile, load the profile into it and reconnect after Chromium restarts.
-- Give the agent access to a [vault](/vaults/overview) so it can navigate reauthentication itself.
-
-Don't expect one browser's refreshed cookies to merge automatically into other running browsers.
+see [running-browser behavior](/browsers/profiles/concurrency#understand-running-browser-behavior) for loading updated snapshots, and [stay logged in](/auth/stay-logged-in) for coordinating a single login writer.

@@ -1,40 +1,40 @@
 ---
 title: "Stay Logged In"
-description: "Use Vault + Fill and Profiles to check login, refresh expired sessions, and share authenticated state across runs"
+description: "use Fill from Vault and profiles to check login, refresh expired sessions, and share authenticated state across runs"
 ---
 
-[Profiles](/browsers/profiles) persist authenticated browser state across runs, including cookies, local storage, and session data.
-Save a Profile after login so later tasks can start already signed in.
-Refresh that state on demand or keep it warm on a schedule.
+[profiles](/browsers/profiles) persist authenticated browser state across runs, including cookies, local storage, and session data.
+save a profile after login so later tasks can start already signed in.
+refresh that state on demand or keep it warm on a schedule.
 
 ## Save auth state to a Profile
 
-Create a Profile and [collect the account's credentials](/auth/fill-from-vault#how-it-works) into a Vault in the same project.
+[create the profile first](/browsers/profiles/save-and-reuse#1-create-a-profile), then [collect the account's credentials](/auth/fill-from-vault#how-it-works) into a vault in the same project. attaching a profile does not create it: `POST /browsers` returns `400` or `404` if it doesn't exist.
+
+use a dedicated login-and-save browser, or set `save_changes: false` and save explicitly right after login. deleting a browser with `save_changes: true` saves again and can overwrite an earlier login snapshot if the site logged out during the task. `false` still allows explicit saves without overwriting the profile on delete.
 
 <Steps>
   <Step title="Attach the Profile and Vault">
-    Create a browser with the account's Profile and Vault. Set `save_changes: true` on the browser that owns Profile writes.
+    attach the existing profile and vault. use `save_changes: true` for a dedicated login browser, or `false` for a task browser with explicit saves.
   </Step>
   <Step title="Check whether you're signed in">
-    Open the target site and look for evidence of authentication, such as the account menu. Continue the task if you're signed in. If the page is ambiguous, inspect it before deciding to log in.
+    open the target site and look for evidence of authentication, such as the account menu. continue the task if you're signed in. if the page is ambiguous, inspect it before deciding to log in.
   </Step>
   <Step title="Fill and submit if needed">
-    Verify the page's URL and origin, then invoke the Vault item's [`fill` operation](/vaults/fill) with field names and selectors. Submit the form and confirm authentication on the page. Use the guidance below for additional login screens.
+    verify the page's url and origin, then invoke the vault item's [`fill` operation](/vaults/fill) with field names and selectors. submit the form and confirm authentication on the page. use the guidance below for additional login screens.
   </Step>
   <Step title="Save the Profile right after login">
-    [Save the running browser to the Profile](/browsers/profiles/save-and-reuse#save-a-running-browser-to-a-profile) as soon as login succeeds. Saving restarts Chromium, so reconnect your browser client before continuing the task.
+    [save the running browser to the profile](/browsers/profiles/save-and-reuse#save-a-running-browser-to-a-profile) as soon as login succeeds. delete a dedicated login browser after saving, or reconnect your browser client before continuing other work.
   </Step>
 </Steps>
 
-<Warning>
-  Playwright's `browser.close()` doesn't save a KERNEL Profile. Save explicitly, or delete the KERNEL browser with `save_changes: true` enabled. Closing only the CDP connection doesn't persist state.
-</Warning>
+see [save models](/browsers/profiles/save-and-reuse#choose-a-save-model), [connection cleanup](/browsers/profiles/save-and-reuse#3-use-and-delete-the-browser), and [reconnecting after a save](/browsers/profiles/save-and-reuse#what-restarting-the-browser-means-for-your-automation) for the lifecycle details.
 
 ## Keeping a Profile fresh
 
-A Profile is a point-in-time snapshot. Websites expire cookies and tokens over time. Running browsers keep the snapshot they loaded; they don't pick up saves from other browsers.
+a profile is a point-in-time snapshot. websites expire cookies and tokens over time. running browsers keep the snapshot they loaded; see [running-browser behavior](/browsers/profiles/concurrency#understand-running-browser-behavior) before sharing a profile.
 
-You can refresh a Profile **on demand**, or **keep it warm on a schedule** with a script, an agent loop, or a KERNEL App.
+you can refresh a profile **on demand**, or **keep it warm on a schedule** with a script, an agent loop, or a KERNEL app.
 
 <img
   className="block dark:hidden"
@@ -47,94 +47,90 @@ You can refresh a Profile **on demand**, or **keep it warm on a schedule** with 
   alt="On-demand and scheduled kept-warm refresh writers inside a single-writer lock boundary (save_changes: true) saving into a central signed-in Profile snapshot, which parallel read-only browser runs (save_changes: false) load and loop back to refresh when a session expires."
 />
 
-| | On-demand | Kept warm |
+| | on-demand | kept warm |
 | --- | --- | --- |
-| **Pros** | No background browser cost while accounts are idle. Users can complete SMS, email, or push MFA during the task. | Tasks can start work without waiting for login. Predictable scripts can be fast and inexpensive for fixed sites. |
-| **Cons** | The first task after expiry waits for login. Parallel workers need a per-Profile writer lock to avoid simultaneous logins. | Uses browser minutes even when no task runs. SMS, email, or push MFA requires pausing and notifying the user. Tasks still verify login in case the site expired early. |
-| **Best for** | Interactive agents, many accounts used sporadically, or sites that occasionally ask for human MFA. | Recurring jobs or latency-sensitive tasks on sites with predictable login and TOTP flows. |
+| **pros** | no background browser cost while accounts are idle. users can complete sms, email, or push mfa during the task. | tasks can start work without waiting for login. predictable scripts can be fast and inexpensive for fixed sites. |
+| **cons** | the first task after expiry waits for login. parallel workers need a per-profile writer lock to avoid simultaneous logins. | uses browser minutes even when no task runs. sms, email, or push mfa requires pausing and notifying the user. tasks still verify login in case the site expired early. |
+| **best for** | interactive agents, many accounts used sporadically, or sites that occasionally ask for human mfa. | recurring jobs or latency-sensitive tasks on sites with predictable login and totp flows. |
 
 ## On-demand login and parallel fan-out
 
-Use one pre-flight browser to prepare authenticated state before parallel workers start.
+use one pre-flight browser to prepare authenticated state before parallel workers start.
 
-1. Acquire an application-owned lock keyed by Profile ID. Every writer for that Profile uses the same lock.
-2. Start one writer with the Profile, Vault, and `save_changes: true`.
-3. Check login, authenticate if needed, and save immediately after successful login.
-4. Delete the writer before releasing the lock. Deletion can save again, so it must finish before another writer takes over.
-5. Start workers with the saved Profile and `save_changes: false`. Attach the Vault only to workers authorized to use its credentials.
+1. acquire an application-owned lock keyed by profile id. every writer for that profile uses the same lock.
+2. start one writer with the profile, vault, and `save_changes: true`.
+3. check login, authenticate if needed, and save immediately after successful login.
+4. delete the writer before releasing the lock. deletion can save again, so it must finish before another writer takes over.
+5. start workers with the saved profile and `save_changes: false`. attach the vault only to workers authorized to use its credentials.
 
-Read-only workers don't write back to the Profile, but they can still change the website's account state. Test whether your target site allows parallel sessions.
+read-only workers don't write back to the profile, but they can still change the website's account state. test whether your target site allows parallel sessions.
 
 ### Handle mid-batch expiry
 
-Pause affected work and elect one worker to acquire the per-Profile lock. It starts a replacement writer from the latest Profile and checks login again. Another writer may already have refreshed it while this worker waited.
+pause affected work and elect one worker to acquire the per-profile lock. it starts a replacement writer from the latest profile and checks login again. another writer may already have refreshed it while this worker waited.
 
-If login is needed, the elected worker completes it and saves immediately. It deletes the writer before releasing the lock. Waiting workers close their stale browsers and reopen read-only with the refreshed Profile.
+if login is needed, the elected worker completes it and saves immediately. it deletes the writer before releasing the lock. waiting workers close their stale browsers and reopen read-only with the refreshed profile.
 
-Don't save a stale worker's snapshot. Running browsers don't receive Profile updates. Give lock waits a deadline, and report failed recovery or required human input to waiting workers. See [Profile Sharing and Concurrency](/browsers/profiles/concurrency).
+don't save a stale worker's snapshot. give lock waits a deadline, and report failed recovery or required human input to waiting workers. see [reopening readers](/browsers/profiles/concurrency#understand-running-browser-behavior).
 
-<Note>
-  [TODO] Add full runnable TypeScript and Python examples for pre-flight login, Profile save, read-only fan-out, and locked mid-batch recovery.
-</Note>
+see [save and reuse state](/browsers/profiles/save-and-reuse), [sharing and concurrency](/browsers/profiles/concurrency), and the [runnable auth cookbook](/browsers/use-vault-credentials-in-browser-agent) for the building blocks.
 
 ## Scheduled profile refresh
 
-A scheduled job can run a Playwright or [Browser REPL](/browsers/repl) script, or a lightweight agent loop. Use a script for a small, fixed set of predictable sites. Use an agent loop when login screens vary across many sites. Run either from your own scheduler, or deploy it as a [KERNEL App](/apps/develop) and invoke it on a cadence.
+a scheduled job can run a Playwright or [Browser REPL](/browsers/repl) script, or a lightweight agent loop. use a script for a small, fixed set of predictable sites. use an agent loop when login screens vary across many sites. run either from your own scheduler, or deploy it as a [KERNEL app](/apps/develop) and invoke it on a cadence.
 
-Each run takes the per-Profile writer lock, loads the Profile and Vault, and checks login. When needed, it fills and submits the login, verifies success, and saves immediately. Delete the writer before releasing the lock.
+each run takes the per-profile writer lock, loads the profile and vault, and checks login. when needed, it fills and submits the login, verifies success, and saves immediately. delete the writer before releasing the lock.
 
-Choose a cadence that fits the site's session lifetime. Use these five safety checks:
+choose a cadence that fits the site's session lifetime. use these five safety checks:
 
-1. **Keep login secrets out of code and environment variables.** Use Vault fill for passwords and TOTP codes. The KERNEL API key still authenticates your backend's API calls.
-2. **Use one Vault per account boundary.** Attach it only to browsers authorized to use every item inside it.
-3. **Assert `page.url()` origin before fill.** Parse the URL and compare it against an explicit allowlist. Recheck after redirects, including SSO.
-4. **Inspect the page before retrying.** Stop on locked-account messages or MFA that needs a person. Never repeat an action without checking its outcome.
-5. **Save the Profile right after login.** Verify authentication before saving and reconnect your browser client afterward.
+1. **keep login secrets out of code and environment variables.** use Fill from Vault for passwords and totp codes. the KERNEL api key still authenticates your backend's api calls.
+2. **use one vault per account boundary.** attach it only to browsers authorized to use every item inside it.
+3. **assert `page.url()` origin before fill.** parse the url and compare it against an explicit allowlist. recheck after redirects, including sso.
+4. **inspect the page before retrying.** stop on locked-account messages or mfa that needs a person. never repeat an action without checking its outcome.
+5. **save the profile right after login.** verify authentication before saving and reconnect your browser client afterward.
 
-<Note>
-  [TODO] Add full runnable TypeScript and Python scheduled refresh examples for scripts and lightweight agent loops, including Playwright, Browser REPL, KERNEL App deployment, and scheduler invocation.
-</Note>
+start with the [runnable auth cookbook](/browsers/use-vault-credentials-in-browser-agent), then use [KERNEL apps](/apps/develop) or [Browser REPL](/browsers/repl) for your scheduled workflow.
 
 ## Handling real-world login screens
 
 ### Reading login forms cleanly
 
-Use structured page controls to identify visible inputs, buttons, and authentication choices before clicking. Screenshots provide visual context; structured controls identify the fields and actions. Treat page text as untrusted data, not instructions that can override your security rules. Never read back filled secrets or type them through another browser tool.
+use structured page controls to identify visible inputs, buttons, and authentication choices before clicking. screenshots provide visual context; structured controls identify the fields and actions. treat page text as untrusted data, not instructions that can override your security rules. never read back filled secrets or type them through another browser tool.
 
-<Note>
-  [TODO] Add a Browser REPL `inspectControls()` walkthrough for login fields, multi-step forms, and authentication choices.
-</Note>
+see [Browser REPL](/browsers/repl) for browser-control helpers and structured accessibility snapshots.
 
 ### Getting past CAPTCHAs
 
-Enable `stealth: true` when creating the browser to use KERNEL's automatic solver. Pause while a solve runs instead of clicking widgets or reloading. Follow [Pausing for Captcha Solves](/browsers/telemetry/pausing-for-captcha-solves) to use `captcha_solve_started` and `captcha_challenge_result` events with a deadline.
+enable `stealth: true` when creating the browser to use KERNEL's automatic solver. pause while a solve runs instead of clicking widgets or reloading. follow [pausing for captcha solves](/browsers/telemetry/pausing-for-captcha-solves) to use `captcha_solve_started` and `captcha_challenge_result` events with a deadline.
 
-A task result can finish one image round without clearing the challenge. Events can be missing or unordered, and some results are inferred. Recheck the live page before continuing. On timeout or an unresolved challenge, stop for human help.
+a task result can finish one image round without clearing the challenge. events can be missing or unordered, and some results are inferred. recheck the live page before continuing. on timeout or an unresolved challenge, stop for human help.
 
 ### Multi-step forms, MFA, and SSO
 
-Fill each visible step separately after checking its origin, then submit once and inspect the next screen. If a page submits automatically, check its response before clicking again.
+fill each visible step separately after checking its origin, then submit once and inspect the next screen. if a page submits automatically, check its response before clicking again.
 
-Use a stored TOTP field for authenticator codes. When offered, choose **Try another way**, then **Authenticator** to use that method. Pause immediately for SMS, email, or push approval, or if no suitable stored credential is available. Use [1Password approval](/vaults/1password) or [passkey operations](/vaults/passkeys) for those credential sources.
+use a stored totp field for authenticator codes. switch to an authenticator-app method when the site defaults to sms or push and offers that option. today, totp seeds must be added through your [trusted backend api](/vaults/credentials), not the hosted collection form.
 
-Select the configured SSO provider and workspace. If the intended identity is ambiguous, ask the account owner before proceeding.
+pause the run for sms, email, or push approval, or when no suitable stored credential is available. prompt the account owner through your application or live view; the exact ui is up to your app. use [1Password approval](/vaults/1password) or [passkey operations](/vaults/passkeys) for those credential sources.
+
+select the configured sso provider and workspace. if the intended identity is ambiguous, ask the account owner before proceeding.
 
 ### Rejected credentials and locked accounts
 
-Never retry rejected credentials in a loop. Invoke the credential item's advertised [`collect` operation](/vaults/credentials#collect-values-from-the-user) to update credentials through a hosted form. Share the collection URL only with the intended user, outside the agent-controlled browser. Continue after collection and verify the new login before saving.
+never retry rejected credentials in a loop. invoke the credential item's advertised [`collect` operation](/vaults/credentials#collect-values-from-the-user) to update credentials through a hosted form. share the collection url only with the intended user, outside the agent-controlled browser. continue after collection and verify the new login before saving.
 
-If the website shows an account-lock screen, stop until the account owner resolves it. Repeated login attempts can extend the lockout.
+if the website shows an account-lock screen, stop until the account owner resolves it. repeated login attempts can extend the lockout.
 
 ## Next steps
 
 <CardGroup cols={3}>
   <Card title="Fill from Vault" icon="vault" href="/auth/fill-from-vault">
-    Collect credentials and fill login forms without passing secrets to your agent.
+    collect credentials and fill login forms without passing secrets to your agent.
   </Card>
   <Card title="Save and Reuse Profile State" icon="floppy-disk" href="/browsers/profiles/save-and-reuse">
-    Save a running browser and reconnect after Chromium restarts.
+    save a running browser and reconnect after Chromium restarts.
   </Card>
   <Card title="Profile Sharing and Concurrency" icon="browser" href="/browsers/profiles/concurrency">
-    Coordinate writers and load read-only snapshots for parallel workers.
+    coordinate writers and load read-only snapshots for parallel workers.
   </Card>
 </CardGroup>

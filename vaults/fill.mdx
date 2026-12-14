@@ -21,7 +21,7 @@ the item must be ready and contain a stored value for each requested field. addi
 
 attach the vault when creating the browser. the browser and vault must belong to the same project, and the attachment can't change later. attaching a vault grants access to all its items, including items added later; use separate vaults for tasks that must not share items. use the browser's session id in `browser_id`, not its name. KERNEL rechecks the attachment and item lifecycle before writing.
 
-`fill` never submits, so a retry is safe. retry only after checking the page, and never in an automatic loop.
+`fill` doesn't click submit, so retrying won't submit a form twice on its own. pages with input listeners or auto-submitting code boxes can still react to typed text, so check the page before retrying and never retry in an automatic loop.
 
 <a id="map-credential-fields-to-inputs" />
 
@@ -124,9 +124,9 @@ the cli exits nonzero for `failed` or `unknown`, but retains the value-free resu
 
 known execution failures can return http `200` with a `failed` or `unknown` status. inspect the response body, not only the http status. each entry in `fields` identifies its request binding by zero-based `index` and reports `filled`, `failed`, `unknown`, or `not_attempted`. bindings after the first failed or unknown field are `not_attempted`.
 
-`fill` doesn't click buttons or submit forms, but input/change handlers can trigger site behavior. `completed` doesn't mean login succeeded, a form was submitted, or payment succeeded.
+`fill` doesn't click buttons, but input/change handlers can submit forms or trigger other site behavior. `completed` doesn't mean login succeeded, a form was submitted, or payment succeeded.
 
-**`fill` never submits, so a retry is safe. retry only after checking the page, and never in an automatic loop.** a retry after a failure, an `unknown` outcome, or a lost response only rewrites the same fields, and a `totp` field gets a fresh code. a retry right after an `unknown` result can wait up to 15 seconds for the earlier attempt's browser lock to expire. when a field `failed`, fix its cause, such as a selector that matched nothing, before retrying.
+`fill` doesn't click submit, but typed input can trigger input listeners or auto-submit code boxes. inspect the page before retrying, and never retry automatically. a retry after a failure, an `unknown` outcome, or a lost response rewrites the requested fields, and a `totp` field gets a fresh code. a retry right after an `unknown` result can wait up to 15 seconds for the earlier attempt's browser lock to expire. when a field `failed`, fix its cause, such as a selector that matched nothing, before retrying.
 
 ## Related guides
 
