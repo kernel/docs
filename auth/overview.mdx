@@ -11,35 +11,30 @@ KERNEL gives your agents and scripts two building blocks for authenticated brows
     Use stored credentials without sending secrets to your code or model prompts.
   </Card>
   <Card title="Stay Logged In with Profiles" icon="browser" href="/auth/stay-logged-in">
-    Check authentication, log in when needed, and save browser state for later runs.
+    Save authenticated browser state and reuse it across runs.
   </Card>
 </CardGroup>
 
 ## Log in with Fill from Vault
 
-[Vaults](/vaults/overview) store encrypted credentials. [Fill from Vault](/auth/fill-from-vault) lets your agent or script use stored passwords, TOTP codes, 1Password logins, or passkeys without receiving the secrets in code or model prompts.
+[Vaults](/vaults/overview) store encrypted credentials. [Fill from Vault](/auth/fill-from-vault) types stored passwords and generated TOTP codes directly into browser fields, keeping secrets out of your code and model prompts. You can also use [1Password logins](/vaults/1password) with brokered approval, or [passkeys](/vaults/passkeys) that KERNEL signs on its servers.
 
-Your workflow owns navigation, field selection, submission, and checking whether login succeeded. When your agent finds itself logged out, it can log back in on its own using the stored credential. A person only needs to step in for requirements the agent can't complete, such as an SMS code or push approval.
-
-<Note>
-  `fill` writes passwords and generated TOTP codes into selected fields without submitting. [1Password](/vaults/1password) uses brokered approval and `1pw_fill`, which fills and submits. [Passkeys](/vaults/passkeys) use dedicated operations, with KERNEL signing on its servers instead of filling a field.
-</Note>
+These composable primitives let your agent or script keep control of navigation, MFA, and recovery. Your agent can handle a login prompt during a task, complete each site's login sequence, and continue its work.
 
 ## Stay logged in with Profiles
 
-[Profiles](/browsers/profiles) preserve cookies, local storage, and other browser state between sessions. Start each run with the account's Profile and Vault, then check whether the site still recognizes the login. If it doesn't, log in with Vault + Fill and save the Profile right after login.
+[Profiles](/browsers/profiles) persist cookies, local storage, and browser state across runs. Save a Profile right after login so later browsers can start with the authenticated state.
 
-Run this loop on demand inside your agent, or on a schedule using a script or [KERNEL App](/apps/develop). For example, an invoice script can check login, refresh expired authentication, and save the Profile before downloading invoices.
+You can build persistent authentication with KERNEL in two ways:
 
-Profiles don't check authentication or refresh expired sessions themselves. Your workflow owns that loop. Follow [Stay Logged In](/auth/stay-logged-in) for parallel agents, scheduled refreshes, and handling login prompts.
+- Let your agent check login and save the Profile on demand.
+- Run a short script or [KERNEL App](/apps/develop) on a schedule to refresh the Profile before later tasks.
+
+Follow [Stay Logged In](/auth/stay-logged-in) for both patterns, including parallel workers and real-world login screens.
 
 ## Security boundary
 
-KERNEL doesn't return stored sensitive values in API responses or add them to model context. The `fill` operation writes real values into the browser. Page scripts, extensions, developer tools, and an agent with unrestricted browser access can read them after fill.
-
-Your caller must verify the target page's URL and origin before calling `fill`. `fill` doesn't restrict credential items to a website's domain. Recheck after redirects, including SSO redirects, and fill only on an explicitly authorized origin.
-
-Use the narrowest browser permissions your workflow supports. Attach a Vault only to sessions authorized to use every item it contains. Protect Profiles as authenticated session state, because their cookies can grant account access.
+Verify the target page's URL and origin before each fill, including after redirects. Filled values enter the browser, where page scripts, extensions, developer tools, or unrestricted automation can read them. Attach Vaults only to sessions authorized to use every item, and protect Profiles as authenticated account access.
 
 ## Next steps
 
@@ -48,7 +43,7 @@ Use the narrowest browser permissions your workflow supports. Attach a Vault onl
     Collect credentials and log in from your own workflow.
   </Card>
   <Card title="Stay Logged In" icon="arrows-rotate" href="/auth/stay-logged-in">
-    Check authentication and refresh the Profile before agents or scripts start work.
+    Build on-demand login and scheduled Profile refresh.
   </Card>
   <Card title="Browser Profiles" icon="browser" href="/browsers/profiles">
     Save and reuse browser state between runs.
