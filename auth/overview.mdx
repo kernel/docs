@@ -4,14 +4,14 @@ sidebarTitle: "Overview"
 description: "Allow your browser agents to log in to websites, and keep them logged in."
 ---
 
-KERNEL gives your agents and scripts two building blocks for authenticated browser workflows: **Fill from Vault** to log in, and **Profiles** to stay logged in between runs. Your workflow checks the page, logs in when needed, and saves the authenticated state for the next run.
+KERNEL gives your agents and scripts two building blocks for authenticated browser workflows: **Fill from Vault** to log in, and **Profiles** to stay logged in between runs.
 
 <CardGroup cols={2}>
   <Card title="Log In with Fill from Vault" icon="vault" href="/auth/fill-from-vault">
-    Use stored credentials in the browser without sending secrets to your code or model prompts.
+    Use stored credentials without sending secrets to your code or model prompts.
   </Card>
-  <Card title="Stay Logged In with Profiles" icon="browser" href="/browsers/profiles">
-    Save authenticated browser state so later runs can start logged in.
+  <Card title="Stay Logged In with Profiles" icon="browser" href="/auth/stay-logged-in">
+    Check authentication, log in when needed, and save browser state for later runs.
   </Card>
 </CardGroup>
 
@@ -19,35 +19,19 @@ KERNEL gives your agents and scripts two building blocks for authenticated brows
 
 [Vaults](/vaults/overview) store encrypted credentials. [Fill from Vault](/auth/fill-from-vault) lets your agent or script use stored passwords, TOTP codes, 1Password logins, or passkeys without receiving the secrets in code or model prompts.
 
-Your workflow owns navigation, field selection, submission, and checking whether login succeeded. When your agent finds itself logged out, it can log back in on its own using the stored credential. The user only needs to step in for a requirement the agent can't complete, such as an SMS code or push approval.
-
-For example, an assistant can log in to an airline's website when a login page appears during a booking workflow.
+Your workflow owns navigation, field selection, submission, and checking whether login succeeded. When your agent finds itself logged out, it can log back in on its own using the stored credential. A person only needs to step in for requirements the agent can't complete, such as an SMS code or push approval.
 
 <Note>
-  The operation depends on the credential source. `fill` writes passwords and generated TOTP codes into selected fields without submitting. [1Password](/vaults/1password) uses brokered approval and `1pw_fill`, which fills and submits. [Passkeys](/vaults/passkeys) use dedicated operations, with KERNEL signing on its servers instead of filling a field.
+  `fill` writes passwords and generated TOTP codes into selected fields without submitting. [1Password](/vaults/1password) uses brokered approval and `1pw_fill`, which fills and submits. [Passkeys](/vaults/passkeys) use dedicated operations, with KERNEL signing on its servers instead of filling a field.
 </Note>
 
 ## Stay logged in with Profiles
 
-[Profiles](/browsers/profiles) preserve cookies, local storage, and other browser state between sessions. Start each run with the saved Profile, then check whether the site still recognizes the login. Profiles preserve state; they don't check authentication or refresh expired sessions themselves.
+[Profiles](/browsers/profiles) preserve cookies, local storage, and other browser state between sessions. Start each run with the account's Profile and Vault, then check whether the site still recognizes the login. If it doesn't, log in with Vault + Fill and save the Profile right after login.
 
-<Steps>
-  <Step title="Check whether you're logged in">
-    Create a browser with the account's Profile and attached Vault. Check the target site's page for evidence of an authenticated session before starting work.
-  </Step>
-  <Step title="Log in when needed">
-    If the site has logged you out, use Vault + Fill to complete login. Submit the form and verify the site's response before continuing.
-  </Step>
-  <Step title="Save the Profile right after login">
-    [Save the running browser to a Profile](/browsers/profiles/save-and-reuse#save-a-running-browser-to-a-profile) as soon as login succeeds. Don't wait until the end of the task, because a later crash could lose the authenticated state. Later runs load this saved state and check the page again.
-  </Step>
-</Steps>
+Run this loop on demand inside your agent, or on a schedule using a script or [KERNEL App](/apps/develop). For example, an invoice script can check login, refresh expired authentication, and save the Profile before downloading invoices.
 
-Run this loop on demand inside your agent, or on a schedule using a script or [KERNEL App](/apps/develop). For example, a scheduled invoice script can load the saved Profile, log in only if needed, and save the Profile before downloading invoices.
-
-<Note>
-  Saving a running browser restarts Chromium and disconnects browser clients. Reconnect after saving before continuing the task. Use [one writer per Profile](/browsers/profiles/concurrency) to avoid overwriting another browser's state.
-</Note>
+Profiles don't check authentication or refresh expired sessions themselves. Your workflow owns that loop. Follow [Stay Logged In](/auth/stay-logged-in) for parallel agents, scheduled refreshes, and handling login prompts.
 
 ## Security boundary
 
@@ -63,10 +47,10 @@ Use the narrowest browser permissions your workflow supports. Attach a Vault onl
   <Card title="Fill from Vault" icon="vault" href="/auth/fill-from-vault">
     Collect credentials and log in from your own workflow.
   </Card>
-  <Card title="Profiles" icon="browser" href="/browsers/profiles">
-    Save and reuse authenticated browser state between runs.
+  <Card title="Stay Logged In" icon="arrows-rotate" href="/auth/stay-logged-in">
+    Check authentication and refresh the Profile before agents or scripts start work.
   </Card>
-  <Card title="Migrating from Managed Auth" icon="arrows-rotate" href="/auth/migrating-from-managed-auth">
-    Reuse existing credentials and move login into your agent or script.
+  <Card title="Browser Profiles" icon="browser" href="/browsers/profiles">
+    Save and reuse browser state between runs.
   </Card>
 </CardGroup>
