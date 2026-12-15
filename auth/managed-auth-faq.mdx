@@ -1,0 +1,72 @@
+---
+title: "Managed Auth FAQ"
+description: "legacy answers for existing managed auth connections"
+noindex: true
+---
+
+<Note>
+  managed auth is deprecated. migrate your workflows to [Fill from Vault](/auth/fill-from-vault) with your existing [profiles](/browsers/profiles).
+</Note>
+
+these answers describe the deprecated connection workflow. for current workflows, see the [authentication faq](/auth/faq).
+
+## How does automatic re-authentication work?
+
+with health checks and automatic reauthentication enabled, KERNEL attempts reauthentication when a scheduled health check confirms that an eligible connection is logged out. `can_reauth: true` means eligible to attempt, not guaranteed to succeed. stored credentials and an available totp secret can support unattended login, but a new code, choice, or approval that requires a user can leave the connection in `NEEDS_AUTH`. your application must start a new interactive login when user input is required. see [connection lifecycle](/auth/connection-lifecycle) for cadence options and eligibility rules.
+
+## Can managed auth automatically handle email or sms verification?
+
+not during unattended reauthentication. if a site requires an email or sms code, your application must start a new interactive login and bring the user back to provide it through the [hosted ui](/auth/hosted-ui), [react component](/auth/react), or [programmatic flow](/auth/programmatic). wait for successful authentication before resuming the automation. a code supplied during an earlier login doesn't give KERNEL access to future codes.
+
+## What are auth choices?
+
+auth choices are visible routes a site presents during login, including mfa methods, sso providers, account pickers, and organization selectors. they appear in the canonical `choices` array. submit the exact returned id with `interaction_id` and `selected_choice_id`. see the [programmatic flow guide](/auth/programmatic#choices) for examples.
+
+## Which authentication methods are supported?
+
+managed auth supports common credential, sso, and multi-step interactive login flows. automatic reauthentication is limited to eligible flows that can complete without human input. KERNEL can generate totp codes from an available secret; email and sms codes, approvals, and other user-required steps need an interactive login.
+
+<Warning>
+passkey-only authentication isn't currently supported. if a site's sso provider requires a passkey, the login returns `unsupported_auth_method`. switch the account to a supported sign-in method, such as password and totp, then start a new login.
+</Warning>
+
+## What happens if login fails?
+
+KERNEL surfaces an error code (`credentials_invalid`, `account_locked`, `bot_detected`, `captcha_blocked`, etc.). transient site failures are retried; a conclusive rejection by the site isn't, so KERNEL doesn't burn attempts against a locked account or resubmit credentials the site already refused. see [connection lifecycle](/auth/connection-lifecycle#when-a-login-fails) for the full list and recovery steps.
+
+## Can I use Managed Auth with any website?
+
+managed auth covers common login flows across a broad range of websites. site-specific authentication and bot detection can require additional configuration. see [what managed auth supports](/auth/managed-auth#why-managed-auth) and test your target flow.
+
+## Is Managed Auth available during a trial?
+
+yes. managed auth and browser profiles are available during your trial period with the same capabilities as the plan you're trialing.
+
+## How do I verify a connection before starting a task?
+
+call `.login()` as a pre-task authentication check, then follow the connection until the flow reaches `SUCCESS`. when the connection has a saved auth check url, KERNEL verifies the existing session before attempting a login. if the flow pauses for user action, continue the same flow through the returned `hosted_url`; don't call `.login()` again, because that cancels the flow in progress. don't gate the task only on the connection's current `status`, which reflects its latest completed health check. see [verify authentication before starting work](/auth/connection-lifecycle#verify-authentication-before-starting-work) for the full pattern.
+
+## What types of flows does Managed Auth support?
+
+managed auth navigates login pages, enters stored credentials, follows sso redirects, guides users through additional authentication steps, and saves the resulting browser session. for post-login work like form filling, sign-ups, or other workflows, use [KERNEL's browser automation](/introduction/control) directly.
+
+## How do I debug a managed auth session?
+
+use the **browser sessions** tab in the dashboard for live view, or set `record_session: true` to capture replays of every auth browser session. see [debugging a flaky connection](/auth/connection-lifecycle#debugging-a-flaky-connection) for details.
+
+## Can I attach multiple auth connections to one profile?
+
+yes. a profile can have any number of auth connections, each for a different domain. when you create a browser with that profile, it loads the saved authentication state for every connected domain.
+
+this is useful for two common patterns:
+
+- **multi-site workflows**: your agent visits multiple sites in a single run (for example, reads messages and updates a crm). attach one auth connection per site to a single profile, and each browser loads the saved authentication state for all of them.
+- **user-to-profile mapping**: each end user on your platform gets one profile. all of that user's accounts are auth connections on their profile. when the user triggers a workflow, launch a browser with their profile.
+
+see [multi-site profile patterns](/browsers/profiles/agent-patterns#reuse-one-identity-across-sites) for the replacement workflow.
+
+## How is Managed Auth billed?
+
+managed auth is included on all plans with no per-connection fees. it uses browser sessions for login, health checks, and eligible reauthentication attempts. these count toward your browser usage like any other browser session.
+
+see [pricing](/info/pricing#faq) for browser usage details.
