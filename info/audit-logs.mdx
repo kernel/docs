@@ -13,7 +13,7 @@ Choose the endpoint that matches the amount of data you need:
 | [Download](#download-audit-logs) | Archival, compliance, and offline analysis of a bounded time window | Gzip-compressed JSON Lines (`.jsonl.gz`) |
 | [Continuous S3 export](#continuous-s3-export) | Ongoing delivery to your data lake or compliance bucket | Partitioned `jsonl.gz` objects in your S3 bucket |
 
-Search and download are available on **Start-Up** and **Enterprise** plans. Continuous S3 export is available on **Enterprise**.
+Search and download are available on **Start-Up** and **Enterprise** plans. Continuous S3 export is available on every paid plan: **Hobbyist**, **Start-Up**, and **Enterprise**.
 
 Audit logs are also available from the [CLI](/reference/cli/audit-logs).
 
@@ -431,4 +431,4 @@ The cursor and timestamp/error fields can be absent until the destination has at
 - **KMS failures:** Confirm that the KMS key is in the commercial `aws` partition, that an ARN's region matches the destination region, and that both the role policy and key policy allow `kms:GenerateDataKey`. If you do not need a customer-managed key, clear it and use bucket-default encryption.
 - **A probe remains after a successful test:** Probe cleanup is best effort. Add `s3:DeleteObject` for the configured prefix and remove any leftover `.kernel-audit-log-export-test-*.jsonl.gz` object yourself.
 - **A `PATCH` returns `409 Conflict`:** The destination changed concurrently. Retrieve fresh state, merge your intended fields with that state, and retry the update. Do not retry a stale read-modify-write payload unchanged.
-- **No objects after a pause or downgrade:** Check `status` and the plan. Pausing and non-Enterprise status stop new delivery; restore Enterprise and follow the normal activation/resume path if the destination is paused. Events recorded while paused are not backfilled.
+- **No objects after a pause or downgrade:** Check `status` and the plan. Pausing stops new delivery, and so does moving to the Free plan or losing active plan status. Restore an active paid plan and follow the normal activation/resume path if the destination is paused. Events recorded while paused are not backfilled.
