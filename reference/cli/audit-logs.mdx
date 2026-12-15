@@ -4,7 +4,7 @@ title: "Audit Logs"
 
 Search, download, and manage [organization audit logs](/info/audit-logs) from the CLI.
 
-Search and download are available on **Start-Up** and **Enterprise** plans. Continuous S3 export is available on every paid plan: **Hobbyist**, **Start-Up**, and **Enterprise**.
+Continuous S3 export requires an active **Hobbyist**, **Start-Up**, or **Enterprise** plan. Free trials don't include continuous export. Search and download are available on **Start-Up** and **Enterprise**.
 
 Time values can be dates (`2026-06-01`) or timestamps (`2026-06-01T15:04:05Z`). Dates begin at midnight UTC.
 
@@ -215,7 +215,7 @@ kernel audit-logs export resume y2kkbpcz1lg0h3q6yr8x4m7d \
 |------|-------------|
 | `--output json`, `-o json` | Output the raw JSON destination object. |
 
-Use `resume` only after the destination's trust policy and permissions are configured and `test` succeeds.
+Run `test` to verify the destination's AWS permissions before you run `resume`. If `test` succeeds but `resume` returns `403`, check your [credential's permissions](/info/audit-logs#set-up-a-destination). `resume` requires both `audit_log_export_destinations:write` and organization-wide `audit_logs:read`.
 
 ### `kernel audit-logs export delete <id>`
 
@@ -252,7 +252,7 @@ Use this sequence for every new destination:
 4. Run `test <id>` and fix any `assume_role` or `put_object` failure.
 5. Run `resume <id>` to start delivery from that point. There is no backfill.
 
-After a downgrade to the Free plan, `list`, `get`, and `delete` remain available for cleanup, while delivery stops and `create`, `update`, and `test` require an active paid plan.
+If you switch to Free or your paid plan becomes inactive, delivery stops. You can still use `list`, `get`, and `delete`, but `create`, `test`, `update`, `pause`, and `resume` require an active paid plan.
 
 ## Aliases
 

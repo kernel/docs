@@ -13,7 +13,7 @@ Choose the endpoint that matches the amount of data you need:
 | [Download](#download-audit-logs) | Archival, compliance, and offline analysis of a bounded time window | Gzip-compressed JSON Lines (`.jsonl.gz`) |
 | [Continuous S3 export](#continuous-s3-export) | Ongoing delivery to your data lake or compliance bucket | Partitioned `jsonl.gz` objects in your S3 bucket |
 
-Search and download are available on **Start-Up** and **Enterprise** plans. Continuous S3 export is available on every paid plan: **Hobbyist**, **Start-Up**, and **Enterprise**.
+Continuous S3 export requires an active **Hobbyist**, **Start-Up**, or **Enterprise** plan. Free trials don't include continuous export. Search and download are available on **Start-Up** and **Enterprise**.
 
 Audit logs are also available from the [CLI](/reference/cli/audit-logs).
 
@@ -188,9 +188,12 @@ Continuous export writes new audit log events to an S3 bucket that you control. 
 
 ### Set up a destination
 
-You can use the SDKs, the [CLI](/reference/cli/audit-logs#kernel-audit-logs-export), or the HTTP API. All destination requests require an organization-level credential.
+Use an organization-scoped credential for all destination requests. If you use OAuth or a restricted API key, check its [permissions](/info/api-key-permissions#audit-logs-and-export-destinations):
 
-The setup steps below use the SDKs. For the CLI walkthrough, see the [CLI reference](/reference/cli/audit-logs#kernel-audit-logs-export).
+- To list or retrieve destinations, you need `audit_log_export_destinations:read`.
+- To activate, pause, or reconfigure a destination, you need `audit_log_export_destinations:write` on the destination and `audit_logs:read` across the organization. Granting `audit_logs:read` doesn't enable search or download on **Hobbyist**.
+
+The steps below use the SDKs. You can also use the [CLI](/reference/cli/audit-logs#kernel-audit-logs-export) or the HTTP API.
 
 #### 1. Create a paused destination
 
