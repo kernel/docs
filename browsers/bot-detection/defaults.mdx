@@ -1,0 +1,197 @@
+---
+title: "Browser Defaults"
+description: "Set the challenge handling, proxy, and fingerprint that browsers get when a create request leaves them out"
+---
+
+A browser default is the value a browser gets for a setting that the create request leaves out. Set defaults for your organization or for a project, and every browser and [browser pool](/browsers/pools) created without that setting picks it up. Your code doesn't need to repeat the same `challenge_handling`, `proxy`, and `fingerprint` on every create, and you can change how new browsers behave without redeploying it.
+
+Each setting resolves on its own. An explicit value on the create request always wins, including `challenge_handling: { enabled: false }` and `proxy: { mode: "direct" }`.
+
+## How a setting resolves
+
+For each setting a create request leaves out, KERNEL takes the first value it finds in this order:
+
+1. The create request
+2. The project default, for the project the browser is created in
+3. The organization default
+4. KERNEL's default
+
+A project default overrides the organization default for browsers in that project. Clearing a project default makes the project inherit the organization default again.
+
+## Settings
+
+| Setting | Values | Organization | Project |
+|---|---|---|---|
+| `challenge_handling.enabled` | `true`, `false` | Yes | Yes |
+| `proxy` | `mode`: `direct` or `isp` | `mode` only | `mode`, `id`, or `name` |
+| `fingerprint.os` | `native`, `linux`, `macos` | Yes | Yes |
+
+- **`challenge_handling`** turns [challenge handling](/browsers/bot-detection/challenge-handling) on or off.
+- **`proxy`** sets egress. `mode: "direct"` uses no proxy. `mode: "isp"` uses KERNEL's managed ISP proxy, with or without challenge handling. A project default can also select a [saved proxy](/proxies/overview) by `id` or `name`. Proxies belong to a project, so the organization default selects a proxy by `mode` only. A project default saved by `name` is returned by `id`.
+- **`fingerprint.os`** sets the operating system the browser reports to websites. `native` reports the operating system the browser runs on. [Browser fingerprints](/browsers/bot-detection/fingerprints) are in closed beta, and setting a fingerprint default returns `fingerprint_disabled` unless your organization is enabled. A fingerprint default applies only to browsers that support a fingerprint: headful, with challenge handling on, no GPU, and default memory. Other browsers, including browser pools and [macOS browsers](/browsers/macos), skip it and report their native operating system instead of failing.
+
+## KERNEL's defaults
+
+When neither the request nor your defaults set a value, a browser gets:
+
+| Setting | KERNEL's default |
+|---|---|
+| `challenge_handling.enabled` | `false` |
+| `proxy` | `mode: "isp"`, KERNEL's managed ISP proxy |
+| `fingerprint.os` | `native` |
+
+<Note>
+Organizations created before browser defaults launched keep direct egress for browsers created without a proxy until they set a proxy default. Their `effective.proxy` reads `mode: "direct"` with `source: "default"`. Set an organization or project proxy default to change it.
+</Note>
+
+## Read the defaults
+
+`GET /org/browser_defaults` and `GET /org/projects/{id_or_name}/browser_defaults` return:
+
+- The settings set at that level. A setting is absent when that level inherits it.
+- `effective`: the value each setting takes on a create that leaves it out, and its `source`: `project`, `organization`, or `default` (KERNEL's default). The organization response shows what a create gets with no project default.
+
+<CodeGroup>
+```typescript Typescript/Javascript
+import Kernel from '@onkernel/sdk';
+
+const kernel = new Kernel();
+
+const orgDefaults = await kernel.organization.browserDefaults.retrieve();
+const stagingDefaults = await kernel.projects.browserDefaults.retrieve('staging');
+
+console.log(stagingDefaults.effective.proxy.mode, stagingDefaults.effective.proxy.source); // isp default
+```
+
+```python Python
+from kernel import Kernel
+
+kernel = Kernel()
+
+org_defaults = kernel.organization.browser_defaults.retrieve()
+staging_defaults = kernel.projects.browser_defaults.retrieve("staging")
+
+print(staging_defaults.effective.proxy.mode, staging_defaults.effective.proxy.source)  # isp default
+```
+
+```bash cURL
+curl https://api.onkernel.com/org/projects/staging/browser_defaults \
+  -H "Authorization: Bearer $KERNEL_API_KEY"
+```
+</CodeGroup>
+
+## Set the defaults
+
+`PATCH /org/browser_defaults` and `PATCH /org/projects/{id_or_name}/browser_defaults` change the defaults at that level:
+
+- A setting you leave out of the request stays as it is.
+- A setting you send as `null` is cleared, and that level inherits it again.
+
+The response has the same shape as `GET`.
+
+Turn challenge handling on for your whole organization:
+
+<CodeGroup>
+```typescript Typescript/Javascript
+const orgDefaults = await kernel.organization.browserDefaults.update({
+  challenge_handling: { enabled: true },
+});
+
+console.log(orgDefaults.effective.challenge_handling.source); // organization
+```
+
+```python Python
+org_defaults = kernel.organization.browser_defaults.update(
+    challenge_handling={"enabled": True},
+)
+
+print(org_defaults.effective.challenge_handling.source)  # organization
+```
+
+```bash cURL
+curl -X PATCH https://api.onkernel.com/org/browser_defaults \
+  -H "Authorization: Bearer $KERNEL_API_KEY" \
+  -H "Content-Type: application/json" \
+  -d '{ "challenge_handling": { "enabled": true } }'
+```
+</CodeGroup>
+
+Route browsers in the `production` project through one of its saved proxies, and clear the project's challenge handling default so it follows the organization:
+
+<CodeGroup>
+```typescript Typescript/Javascript
+await kernel.projects.browserDefaults.update('production', {
+  proxy: { name: 'us-isp' },
+  challenge_handling: null,
+});
+```
+
+```python Python
+kernel.projects.browser_defaults.update(
+    "production",
+    proxy={"name": "us-isp"},
+    challenge_handling=None,
+)
+```
+
+```bash cURL
+curl -X PATCH https://api.onkernel.com/org/projects/production/browser_defaults \
+  -H "Authorization: Bearer $KERNEL_API_KEY" \
+  -H "Content-Type: application/json" \
+  -d '{ "proxy": { "name": "us-isp" }, "challenge_handling": null }'
+```
+</CodeGroup>
+
+### In the dashboard
+
+In the [dashboard](https://dashboard.onkernel.com), go to **Browsers** > **Defaults** to view and change the defaults for your organization or for the active project.
+
+## Example
+
+Your organization sets challenge handling on, and the `production` project selects the `us-isp` proxy. A browser created in `production` with an empty request inherits both:
+
+<CodeGroup>
+```typescript Typescript/Javascript
+const kernelBrowser = await kernel.browsers.create();
+```
+
+```python Python
+kernel_browser = kernel.browsers.create()
+```
+</CodeGroup>
+
+| Setting | Value | From |
+|---|---|---|
+| `challenge_handling.enabled` | `true` | Organization default |
+| `proxy` | `us-isp` | Project default |
+| `fingerprint.os` | `native` | KERNEL's default |
+
+A browser that turns challenge handling off overrides only that setting and still gets the project's proxy:
+
+<CodeGroup>
+```typescript Typescript/Javascript
+const kernelBrowser = await kernel.browsers.create({
+  challenge_handling: { enabled: false },
+});
+```
+
+```python Python
+kernel_browser = kernel.browsers.create(
+    challenge_handling={"enabled": False},
+)
+```
+</CodeGroup>
+
+| Setting | Value | From |
+|---|---|---|
+| `challenge_handling.enabled` | `false` | Request |
+| `proxy` | `us-isp` | Project default |
+| `fingerprint.os` | `native` | KERNEL's default |
+
+## Edge cases
+
+- **The deprecated `stealth` field.** A create request that sets `stealth`, `true` or `false`, takes no defaults and behaves as it did before browser defaults. Use `challenge_handling` and `proxy` instead.
+- **Browser pools.** A [browser pool](/browsers/pools) takes the defaults once, when you create it. Changing a default later doesn't change existing pools; update the pool to change its configuration. Pools don't take a fingerprint default.
+- **Managed auth.** [Managed auth connections](/auth/managed-auth) don't use browser defaults. Configure their browsers on the connection.
+- **Unusable default proxy.** If a default selects a saved proxy that can't be used, the create fails with `400` `default_proxy_unavailable`, naming the default to change. Set `proxy` on the request or change the default.
+- **Deleting a default proxy.** You can't delete a proxy that a project default selects. The delete returns `400` `resource_in_use`; change the project's defaults first.

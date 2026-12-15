@@ -221,7 +221,9 @@ func main() {
 ```
 </CodeGroup>
 
-To send only selected destinations through a proxy, configure [`network.proxy_routes`](/proxies/routes) when creating a browser. Other destinations keep using the browser's top-level proxy or default egress.
+A browser created without `proxy` or `proxy_id` uses the proxy from your [browser defaults](/browsers/bot-detection/defaults), or Kernel's managed ISP proxy when no default sets one (direct egress for organizations created before browser defaults launched). To route every browser in a project through a saved proxy without setting it on each create, set it as the project's default proxy.
+
+To send only selected destinations through a proxy, configure [`network.proxy_routes`](/proxies/routes) when creating a browser. Other destinations keep using the browser's top-level proxy or its default proxy.
 
 ## Check proxy health
 
@@ -500,7 +502,7 @@ If you swap the proxy on a browser acquired from a browser pool, the browser wil
 
 ### Bring your own proxy
 
-Select a custom proxy by `proxy.id` or `proxy.name`, and Kernel's anti-detection defaults still apply. Challenge handling is off unless you enable it separately.
+Select a custom proxy by `proxy.id` or `proxy.name`, and Kernel's anti-detection defaults still apply. Selecting a proxy doesn't turn challenge handling on or off: it follows the request, or your [browser defaults](/browsers/bot-detection/defaults) when you leave it out.
 
 If your custom proxy performs TLS interception, provide its CA bundle when creating the proxy. See [MITM TLS](/proxies/custom#mitm-tls) for configuration details.
 
@@ -607,3 +609,5 @@ func main() {
 <Info>
 Deleting a proxy immediately reconfigures associated browsers to route directly to the internet.
 </Info>
+
+You can't delete a proxy that a project's [browser defaults](/browsers/bot-detection/defaults) select. The request returns `400` `resource_in_use`; change the project's default proxy first.

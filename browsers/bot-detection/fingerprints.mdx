@@ -5,7 +5,7 @@ description: "Choose the operating system identity a browser session presents to
 
 The `fingerprint` option sets the operating system a browser session reports to websites. Kernel applies one consistent identity for that OS across the attributes sites commonly read, instead of leaving you to override them one by one.
 
-Use it when a target site behaves differently for macOS and Linux visitors, or when you want the browser's OS identity stated explicitly and kept stable for the whole session. If you omit `fingerprint`, the browser keeps Kernel's default behavior.
+Use it when a target site behaves differently for macOS and Linux visitors, or when you want the browser's OS identity stated explicitly and kept stable for the whole session. If you omit `fingerprint`, the browser follows your [browser defaults](/browsers/bot-detection/defaults) and reports its native operating system when no default is set.
 
 <Warning>
 Browser fingerprints are in closed beta. To enable them for your organization, [contact support](mailto:support@kernel.sh) with your use case and the websites you want to access. Requests from organizations that aren't enabled return a `fingerprint_disabled` error.
@@ -74,16 +74,21 @@ kernel browsers create --challenge-handling --fingerprint-os macos
 
 Both `os` values need SDK `0.150.0` or later and CLI `v0.53.0` or later.
 
-`challenge_handling` on its own doesn't select a proxy, so the browser uses direct egress unless you attach a [proxy](/proxies/overview).
+`challenge_handling` on its own doesn't select a proxy, so the browser uses your proxy [browser default](/browsers/bot-detection/defaults) unless you set a [proxy](/proxies/overview) on the request.
 
 ## Supported values
 
 | `os` | Identity the browser presents |
 |------|-------------------------------|
+| `native` | The operating system the browser runs on, with no fingerprint applied. Use it to keep a fingerprint [browser default](/browsers/bot-detection/defaults) from applying. It doesn't need fingerprint access. |
 | `linux` | The native Linux identity of Kernel's browsers, stated explicitly and kept stable for the session. |
 | `macos` | A Chrome on macOS (Apple silicon) identity. |
 
 `linux` is enabled separately from `macos` during the beta. If your organization has fingerprint access but a `linux` request returns `fingerprint.os linux is not enabled for this organization`, ask support to enable it.
+
+## Set a default fingerprint
+
+To give every browser in your organization or a project the same fingerprint without setting it on each create, set `fingerprint.os` as a [browser default](/browsers/bot-detection/defaults). A fingerprint default applies only to browsers that meet the [requirements](#requirements). Other browsers skip it and report their native operating system instead of failing.
 
 ## What a fingerprint covers
 
@@ -103,7 +108,7 @@ The browser reports the same identity in the page, in iframes, in workers, and i
 
 ## Requirements
 
-A browser created with `fingerprint` must:
+A browser created with a `linux` or `macos` fingerprint must:
 
 - Be headful (`headless: false`, the default)
 - Not use [GPU acceleration](/browsers/gpu-acceleration)
@@ -166,7 +171,7 @@ Requests that can't be served with a fingerprint fail instead of falling back to
 |--------|------|---------|------------|
 | 400 | `fingerprint_disabled` | `fingerprint configuration is in closed beta; contact Kernel to enable it for your organization` | Contact support to join the beta. |
 | 400 | `invalid_fingerprint` | `fingerprint.os linux is not enabled for this organization` | Ask support to enable `linux`, or use `macos`. |
-| 400 | `invalid_fingerprint` | `fingerprint.os must be macos or linux` | Send `macos` or `linux`. Values are case-sensitive. |
+| 400 | `invalid_fingerprint` | `fingerprint.os must be macos or linux` | Send `native`, `macos`, or `linux`. Values are case-sensitive. |
 | 400 | `invalid_fingerprint` | `fingerprint requires challenge_handling.enabled=true during the closed beta` | Enable challenge handling. |
 | 400 | `invalid_fingerprint` | `fingerprint requires a headful, non-GPU browser with default memory` | Omit `headless` and `gpu` or set them to `false`, and omit `memory`. |
 | 500 | `fingerprint_apply_failed` | `failed to apply the requested fingerprint to the browser` | Retry the request. If it keeps failing, contact support. |

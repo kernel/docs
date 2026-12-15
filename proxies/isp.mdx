@@ -14,6 +14,26 @@ This makes ISP proxies suitable for use cases that benefit from a stable IP, suc
 
 Kernel tries to attach a backup from a second provider to shared US ISP proxies. For a proxy drawn from a reserved allocation, the allocation must include IPs from both providers in that country. If Kernel can't find a healthy backup at creation, the proxy starts with only its primary. Kernel can add the backup later when you attach the proxy to a browser. Until then, there's no failover.
 
+## Kernel's managed ISP proxy
+
+You don't have to create an ISP proxy to use one. Set `proxy.mode` to `isp` and the browser exits through an ISP proxy from Kernel's shared pool, whether or not challenge handling is on. The exit IP stays the same for the session, but a new session may get a different one. It's also Kernel's default proxy for browsers created without one; see [browser defaults](/browsers/bot-detection/defaults).
+
+<CodeGroup>
+```typescript Typescript/Javascript
+const kernelBrowser = await kernel.browsers.create({
+  proxy: { mode: 'isp' },
+});
+```
+
+```python Python
+kernel_browser = kernel.browsers.create(
+    proxy={"mode": "isp"},
+)
+```
+</CodeGroup>
+
+Create your own ISP proxy, as below, when you need to pick the country or keep the same exit IP across sessions.
+
 ## Configuration
 
 Create an ISP proxy with an exit IP in Singapore:
@@ -101,7 +121,7 @@ func main() {
 
 ## .gov support
 
-If your workload targets `.gov`, use a [residential proxy](/proxies/residential#gov-support) with no targeting, country-only targeting, or US state targeting. Kernel's default egress reaches `.gov` directly, so running without a proxy also works.
+If your workload targets `.gov`, use a [residential proxy](/proxies/residential#gov-support) with no targeting, country-only targeting, or US state targeting. Direct egress (`proxy: { mode: "direct" }`) reaches `.gov` directly, so running without a proxy also works.
 
 Only residential proxies have special routing for `.gov`. ISP proxies use their usual endpoints, including a [backup](#backup-endpoint-failover) if one is available. If those endpoints can't reach the destination, you may see a `502`.
 

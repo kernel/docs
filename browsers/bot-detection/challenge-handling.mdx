@@ -9,7 +9,7 @@ You can add two managed services on top:
 1. **Managed proxy** — traffic routes through an ISP proxy from a shared Kernel pool, providing a stable exit IP for the session.
 2. **Challenge handling** — solves hCaptcha, [reCAPTCHAs](https://www.google.com/recaptcha/api2/demo), Cloudflare challenges, and similar tests automatically.
 
-Configure these services separately with `challenge_handling` and `proxy`. You can [bring your own](#bring-your-own-proxy-or-challenge-tooling) networking or challenge tooling where it makes sense.
+Configure these services separately with `challenge_handling` and `proxy`. You can [bring your own](#bring-your-own-proxy-or-challenge-tooling) networking or challenge tooling where it makes sense. To choose what browsers get when a create request leaves either setting out, set [browser defaults](/browsers/bot-detection/defaults) for your organization or project.
 
 <Info>
 [Web Bot Auth (WBA)](/browsers/bot-detection/web-bot-auth) adds a verifiable signing identity that participating sites can recognize and allow. KERNEL's WBA token is a separate opt-in feature, enabled selectively on request for Startup Plan and Enterprise Plan customers. Enabling these services alone doesn't opt you in. [Request WBA access](/browsers/bot-detection/web-bot-auth#request-wba-access).
@@ -79,24 +79,32 @@ Anti-detection is the platform default, so you can freely mix in your own networ
 
 - **Managed proxy and challenge handling** — set `challenge_handling.enabled` to `true` and `proxy.mode` to `auto`.
 - **BYO proxy, keep challenge handling** — enable `challenge_handling` and select your [proxy](/proxies/overview) by `proxy.id` or `proxy.name`.
-- **BYO proxy, no challenge handling** — select your proxy and omit `challenge_handling`, which is disabled by default.
-- **Managed proxy, no challenge handling** — select a Kernel-managed proxy and omit `challenge_handling`.
+- **BYO proxy, no challenge handling** — select your proxy and set `challenge_handling.enabled` to `false`.
+- **Managed proxy, no challenge handling** — set `proxy.mode` to `isp` and `challenge_handling.enabled` to `false`.
 - **Direct egress, keep challenge handling** — enable `challenge_handling` and set `proxy.mode` to `direct`.
 
 ### Defaults and precedence
 
-`challenge_handling` and `proxy` are independent. The same rules apply to browsers, browser pools, and managed auth connections.
+`challenge_handling` and `proxy` are independent. The same rules apply to browsers and browser pools.
 
-`proxy` takes exactly one of `mode`, `id`, or `name`. `mode` is `auto` (Kernel's managed proxy when challenge handling is on, direct egress otherwise) or `direct`.
+`proxy` takes exactly one of `mode`, `id`, or `name`. `mode` is one of:
+
+- `auto`: Kernel's managed proxy when challenge handling is on, direct egress otherwise.
+- `isp`: Kernel's managed ISP proxy, whether or not challenge handling is on.
+- `direct`: no proxy.
+
+A setting you leave out follows your [browser defaults](/browsers/bot-detection/defaults). Without a project or organization default, challenge handling is off and the browser uses Kernel's managed ISP proxy, or direct egress for organizations created before browser defaults launched. An explicit value on the request always wins, including `false` and `direct`.
 
 | You send | Challenge handling | Egress |
 |---|---|---|
-| Neither field | Off | Direct |
-| `challenge_handling: { enabled: true }` | On | Direct |
+| Neither field | Browser default | Browser default |
+| `challenge_handling: { enabled: true }` | On | Browser default |
 | `challenge_handling: { enabled: true }`, `proxy: { mode: "auto" }` | On | Kernel's managed proxy |
+| `proxy: { mode: "isp" }` | Browser default | Kernel's managed ISP proxy |
+| `challenge_handling: { enabled: false }`, `proxy: { mode: "direct" }` | Off | Direct |
 | `challenge_handling` with `proxy: { id }` or `proxy: { name }` | As set | That proxy |
 
-Managed auth connections created without `challenge_handling` have challenge handling on and use Kernel's managed proxy.
+Managed auth connections don't use browser defaults. Created without `challenge_handling`, they have challenge handling on and use Kernel's managed proxy.
 
 ### Challenge handling with your own proxy
 
@@ -150,7 +158,7 @@ These requests show up in your proxy's logs and count toward its usage. Existing
 
 This behavior doesn't apply in three cases:
 
-- If the browser wasn't created with `challenge_handling` enabled (or the legacy `stealth: true`), WebRTC reports no address.
+- If the browser wasn't created with challenge handling on, from the request or a [browser default](/browsers/bot-detection/defaults) (or the legacy `stealth: true`), WebRTC reports no address.
 - If the custom proxy uses `protocol: https`, WebRTC reports no address.
 - If you set `WebRtcIPHandling` or `WebRtcIPHandlingUrl` in [`chrome_policy`](/browsers/chrome-policies), your policy applies.
 
