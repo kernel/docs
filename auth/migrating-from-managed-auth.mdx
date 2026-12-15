@@ -23,7 +23,7 @@ Use this path when your agent loads a user's Profile and can handle login during
     Create a Vault credential item backed by the existing connection using [Fill from Managed Auth](/auth/fill-from-managed-auth). Attach the Vault and existing Profile when you create the browser. The user doesn't need to enter the saved credential again.
   </Step>
   <Step title="Move login into your agent">
-    Follow the [on-demand login pattern](/auth/stay-logged-in#on-demand-login-and-parallel-fan-out). Your agent checks authentication, fills when needed, verifies login, and saves the Profile immediately. Use the same per-Profile writer lock for login and credential cutover.
+    Follow the [on-demand login pattern](/auth/stay-logged-in#log-in-before-starting-parallel-tasks). Your agent checks authentication, fills when needed, verifies login, and saves the Profile immediately. Use the same per-Profile writer lock for login and credential cutover.
   </Step>
   <Step title="Cut over when credentials change">
     On a confirmed password rotation or explicit rejection of the stored credential, replace the bridge item with a native Vault item. A native item uses `provider: "kernel"` and stores its own values. Don't trigger cutover for a timeout, CAPTCHA, or ambiguous page.
@@ -57,4 +57,4 @@ Use this path when a fixed-site workflow loads an existing Profile before unatte
 3. Run a Playwright, Browser REPL, or KERNEL App script on your scheduler. The script checks authentication, uses Vault fill when needed, verifies login, and saves the Profile immediately.
 4. Handle human-required steps through your application. Don't repeatedly submit rejected credentials or approvals.
 
-Follow [scheduled profile refresh](/auth/stay-logged-in#scheduled-profile-refresh) for the script safety rules. Use the [login screen guidance](/auth/stay-logged-in#handling-real-world-login-screens) for login scenarios and human handoff, and [Profile Sharing and Concurrency](/browsers/profiles/concurrency) for existing workers that need to reopen after a refresh.
+Follow [scheduled profile refresh](/auth/stay-logged-in#refresh-logins-on-a-schedule) for the script safety rules. Use the [login screen guidance](/auth/stay-logged-in#handle-common-login-challenges) for login scenarios and human handoff, and [Profile Sharing and Concurrency](/browsers/profiles/concurrency) for existing workers that need to reopen after a refresh.

@@ -7,7 +7,7 @@ description: "use Fill from Vault and profiles to check login, refresh expired s
 save a profile after login so later tasks can start already signed in.
 refresh that state on demand or keep it warm on a schedule.
 
-## Save auth state to a Profile
+## Save authenticated browser state
 
 [create a profile](/browsers/profiles/save-and-reuse#1-create-a-profile) and [collect the account's credentials](/auth/fill-from-vault#how-it-works) into a vault in the same project:
 
@@ -30,7 +30,7 @@ refresh that state on demand or keep it warm on a schedule.
   use a dedicated login browser with `save_changes: true` (delete it after saving), or keep `save_changes: false` on a longer-running task browser and save explicitly right after login so teardown won't overwrite a good snapshot if the site logs out later. see [save models](/browsers/profiles/save-and-reuse#choose-a-save-model), [connection cleanup](/browsers/profiles/save-and-reuse#3-use-and-delete-the-browser), and [reconnecting after a save](/browsers/profiles/save-and-reuse#what-restarting-the-browser-means-for-your-automation).
 </Tip>
 
-## Keeping a Profile fresh
+## Choose when to refresh a login
 
 a profile is a point-in-time snapshot, and websites expire cookies and tokens over time. you can refresh a profile **on demand**, or **keep it warm on a schedule** with a script, an agent loop, or a KERNEL app.
 
@@ -51,7 +51,7 @@ a profile is a point-in-time snapshot, and websites expire cookies and tokens ov
 | **cons** | the first task after expiry waits for login. parallel workers need a per-profile writer lock to avoid simultaneous logins. | uses browser minutes even when no task runs. sms, email, or push mfa requires pausing and notifying the user. tasks still verify login in case the site expired early. |
 | **best for** | interactive agents, many accounts used sporadically, or sites that occasionally ask for human mfa. | recurring jobs or latency-sensitive tasks on sites with predictable login and totp flows. |
 
-## On-demand login and parallel fan-out
+## Log in before starting parallel tasks
 
 use one pre-flight browser to prepare authenticated state before parallel workers start.
 
@@ -65,7 +65,7 @@ use one pre-flight browser to prepare authenticated state before parallel worker
   read-only workers don't write back to the profile, but they can still change the website's account state. test whether your target site allows parallel sessions.
 </Note>
 
-### Handle mid-batch expiry
+### Recover when a running task gets logged out
 
 pause affected work and elect one worker to acquire the per-profile lock. it starts a replacement writer from the latest profile and checks login again. another writer may already have refreshed it while this worker waited.
 
@@ -75,7 +75,7 @@ don't save a stale worker's snapshot. give lock waits a deadline, and report fai
 
 see [save and reuse state](/browsers/profiles/save-and-reuse), [sharing and concurrency](/browsers/profiles/concurrency), and the [runnable auth cookbook](/browsers/use-vault-credentials-in-browser-agent) for the building blocks.
 
-## Scheduled profile refresh
+## Refresh logins on a schedule
 
 a scheduled job can run a Playwright or [Browser REPL](/browsers/repl) script, or a lightweight agent loop. use a script for a small, fixed set of predictable sites. use an agent loop when login screens vary across many sites. run either from your own scheduler, or deploy it as a [KERNEL app](/apps/develop) and invoke it on a cadence.
 
@@ -91,7 +91,7 @@ choose a cadence that fits the site's session lifetime. use these five safety ch
 
 start with the [runnable auth cookbook](/browsers/use-vault-credentials-in-browser-agent), then use [KERNEL apps](/apps/develop) or [Browser REPL](/browsers/repl) for your scheduled workflow.
 
-## Handling real-world login screens
+## Handle common login challenges
 
 ### Reading login forms cleanly
 
@@ -99,11 +99,13 @@ use structured page controls to identify visible inputs, buttons, and authentica
 
 see [Browser REPL](/browsers/repl) for browser-control helpers and structured accessibility snapshots.
 
-### Getting past CAPTCHAs
+### Access login pages on protected sites
 
-enable `stealth: true` when creating the browser to use KERNEL's automatic solver. pause while a solve runs instead of clicking widgets or reloading. follow [pausing for captcha solves](/browsers/telemetry/pausing-for-captcha-solves) to use `captcha_solve_started` and `captcha_challenge_result` events with a deadline.
+some sites verify the browser before allowing login to continue. KERNEL can handle supported verification checks while your agent or script waits.
 
-a task result can finish one image round without clearing the challenge. events can be missing or unordered, and some results are inferred. recheck the live page before continuing. on timeout or an unresolved challenge, stop for human help.
+set `challenge_handling.enabled` to `true` when creating the browser, and configure the proxy separately. set `proxy.mode` to `auto` for KERNEL's managed proxy, or select your own proxy by `proxy.id` or `proxy.name`. see [challenge handling and proxies](https://www.kernel.sh/docs/browsers/bot-detection/challenge-handling).
+
+pause browser actions while verification blocks progress rather than clicking verification controls or repeatedly reloading. follow [verification telemetry](/browsers/telemetry/pausing-for-captcha-solves) to wait with a deadline. inspect the page before continuing login, and pause for human help if verification remains unresolved.
 
 ### Multi-step forms, MFA, and SSO
 
