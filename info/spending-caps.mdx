@@ -151,6 +151,66 @@ If a project cap is higher than the organization cap plus monthly credits, the o
 | Multiple teams | Use an organization cap, then project caps to isolate each team's usage. |
 | Customer-specific workloads | Put each customer in a [project](/info/projects) with its own cap, and use an organization cap across all projects. |
 
+## Track usage from the API
+
+Two read-only endpoints return month-to-date usage, so you can monitor spend from code instead of the billing page.
+
+| Method | Path | Returns |
+| --- | --- | --- |
+| `GET` | `/org/usage` | Organization gross and net spend, credit balance, usage by meter, and organization cap status |
+| `GET` | `/org/projects/{id_or_name}/usage` | One project's gross spend, usage by meter, project cap status, and whether the organization cap is reached |
+
+<CodeGroup>
+```bash cURL
+curl https://api.onkernel.com/org/usage \
+  -H "Authorization: Bearer $KERNEL_API_KEY"
+
+curl https://api.onkernel.com/org/projects/production/usage \
+  -H "Authorization: Bearer $KERNEL_API_KEY"
+```
+
+```typescript TypeScript
+import Kernel from '@onkernel/sdk';
+
+const kernel = new Kernel();
+
+const orgUsage = await kernel.organization.usage.retrieve();
+console.log(orgUsage.net_spend_usd, orgUsage.credits.remaining_usd);
+
+const projectUsage = await kernel.projects.usage.retrieve('production');
+console.log(projectUsage.gross_spend_usd, projectUsage.spending_cap?.percent_used);
+```
+
+```python Python
+from kernel import Kernel
+
+kernel = Kernel()
+
+org_usage = kernel.organization.usage.retrieve()
+print(org_usage.net_spend_usd, org_usage.credits.remaining_usd)
+
+project_usage = kernel.projects.usage.retrieve("production")
+print(project_usage.gross_spend_usd, project_usage.spending_cap and project_usage.spending_cap.percent_used)
+```
+</CodeGroup>
+
+How to read the response:
+
+- **Period:** figures cover the current month, starting the first day at 00:00 utc. `period` gives the start and end.
+- **Freshness:** usage and credit figures are cached for up to 5 minutes, and `as_of` shows when they were read. Cap settings and reached status are read live.
+- **Amounts:** spend and credit values are usd decimal strings, such as `"12.5"`.
+- **Org vs project spend:** `net_spend_usd` subtracts credits applied this period. Project usage reports gross spend only, because organization credits aren't divided among projects.
+- **Cap progress:** to track a cap, use `spending_cap.used_usd` and `percent_used`, which measure usage the same way the cap does. They follow the usage cache, so check `reached` for whether the cap is reached right now.
+- **No cap:** `spending_cap` is `null` when the scope has no cap configured.
+- **Billing unavailable:** a `503` with code `billing_unavailable` means usage data is temporarily unavailable. Retry later.
+
+Neither endpoint needs browser permissions. A key with a [policy](/info/api-key-permissions#organizations-and-projects) needs:
+
+| Endpoint | Action and resource | Key scope |
+| --- | --- | --- |
+| `GET /org/usage` | `organizations:read` on `organizations/{org_id}` | Organization-scoped only; project-scoped keys get a `403` |
+| `GET /org/projects/{id_or_name}/usage` | `projects:read` on `projects/{project_id}` | Organization-scoped, or project-scoped for its own project; other projects return `404` |
+
 ## Operational details
 
 <Accordion title="What remains available after a cap is reached?">
