@@ -13,7 +13,7 @@ Browser fingerprints are in closed beta. To enable them for your organization, [
 
 ## Set a fingerprint
 
-Pass `fingerprint.os` when you create the browser, together with the CAPTCHA solver:
+Pass `fingerprint.os` when you create the browser, together with challenge handling:
 
 <CodeGroup>
 ```typescript Typescript/Javascript
@@ -23,7 +23,7 @@ const kernel = new Kernel();
 
 const kernelBrowser = await kernel.browsers.create({
   fingerprint: { os: 'macos' },
-  captcha_solver: { enabled: true },
+  challenge_handling: { enabled: true },
 });
 
 console.log(kernelBrowser.fingerprint?.os); // "macos"
@@ -36,7 +36,7 @@ kernel = Kernel()
 
 kernel_browser = kernel.browsers.create(
     fingerprint={"os": "macos"},
-    captcha_solver={"enabled": True},
+    challenge_handling={"enabled": True},
 )
 
 print(kernel_browser.fingerprint.os if kernel_browser.fingerprint else None)  # "macos"
@@ -57,8 +57,8 @@ func main() {
 	client := kernel.NewClient()
 
 	kernelBrowser, err := client.Browsers.New(ctx, kernel.BrowserNewParams{
-		Fingerprint:   kernel.BrowserFingerprintParam{Os: kernel.BrowserFingerprintOsMacos},
-		CaptchaSolver: kernel.BrowserCaptchaSolverParam{Enabled: true},
+		Fingerprint:       kernel.BrowserFingerprintParam{Os: kernel.BrowserFingerprintOsMacos},
+		ChallengeHandling: kernel.BrowserChallengeHandlingParam{Enabled: true},
 	})
 	if err != nil {
 		panic(err)
@@ -68,13 +68,13 @@ func main() {
 ```
 
 ```bash CLI
-kernel browsers create --captcha-solver --fingerprint-os macos
+kernel browsers create --challenge-handling --fingerprint-os macos
 ```
 </CodeGroup>
 
 Both `os` values need SDK `0.150.0` or later and CLI `v0.53.0` or later.
 
-`captcha_solver` on its own doesn't select a proxy, so the browser uses direct egress unless you attach a [proxy](/proxies/overview).
+`challenge_handling` on its own doesn't select a proxy, so the browser uses direct egress unless you attach a [proxy](/proxies/overview).
 
 ## Supported values
 
@@ -108,7 +108,7 @@ A browser created with `fingerprint` must:
 - Be headful (`headless: false`, the default)
 - Not use [GPU acceleration](/browsers/gpu-acceleration)
 - Use the default `memory`
-- Have the CAPTCHA solver enabled, with `captcha_solver: { enabled: true }`
+- Have challenge handling enabled, with `challenge_handling: { enabled: true }`
 
 You can combine `fingerprint` with a [proxy](/proxies/overview) and with a [profile](/browsers/profiles).
 
@@ -167,7 +167,7 @@ Requests that can't be served with a fingerprint fail instead of falling back to
 | 400 | `fingerprint_disabled` | `fingerprint configuration is in closed beta; contact Kernel to enable it for your organization` | Contact support to join the beta. |
 | 400 | `invalid_fingerprint` | `fingerprint.os linux is not enabled for this organization` | Ask support to enable `linux`, or use `macos`. |
 | 400 | `invalid_fingerprint` | `fingerprint.os must be macos or linux` | Send `macos` or `linux`. Values are case-sensitive. |
-| 400 | `invalid_fingerprint` | `fingerprint requires captcha_solver.enabled=true during the closed beta` | Enable the CAPTCHA solver. |
+| 400 | `invalid_fingerprint` | `fingerprint requires challenge_handling.enabled=true during the closed beta` | Enable challenge handling. |
 | 400 | `invalid_fingerprint` | `fingerprint requires a headful, non-GPU browser with default memory` | Omit `headless` and `gpu` or set them to `false`, and omit `memory`. |
 | 500 | `fingerprint_apply_failed` | `failed to apply the requested fingerprint to the browser` | Retry the request. If it keeps failing, contact support. |
 | 529 | `capacity_exhausted` | Varies | No browser that supports the fingerprint is available right now. Retry later. |

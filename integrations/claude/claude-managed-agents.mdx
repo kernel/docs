@@ -6,7 +6,7 @@ title: "Claude Managed Agents"
 
 The browsers are provisioned and controlled through the [Kernel CLI](/reference/cli) from inside Anthropic's Managed Agents sandbox. Agents can fan out across many browsers in parallel, with no browser infrastructure to run yourself.
 
-This integration combines Claude's hosted agent runtime with Kernel's cloud browsers. Claude Managed Agents owns the **runtime** — it runs the agent loop in an Anthropic-managed sandbox with bash, file tools, and any custom tools you declare. Kernel owns the **browser** — a fresh, isolated, stealth Chromium session per run that the agent drives to load, read, and act on real pages. Each side handles what it's best at, and you operate neither.
+This integration combines Claude's hosted agent runtime with Kernel's cloud browsers. Claude Managed Agents owns the **runtime** — it runs the agent loop in an Anthropic-managed sandbox with bash, file tools, and any custom tools you declare. Kernel owns the **browser** — a fresh, isolated Chromium session per run that the agent drives to load, read, and act on real pages. Each side handles what it's best at, and you operate neither.
 
 <Note>
 This is different from the [Claude Agent SDK](/integrations/claude/claude-agent-sdk) integration. The **Agent SDK** is a library you run on your own machine or deploy as a Kernel app. **Managed Agents** is Anthropic's *hosted* harness — agents, sessions, environments, and vaults all live on Anthropic's side, and the agent reaches Kernel over the network. Use this page when you want Anthropic to host the agent loop.
@@ -21,7 +21,7 @@ Claude Managed Agents is in beta — every request carries the `managed-agents-2
 - **No infrastructure to run**: Anthropic hosts the agent loop and Kernel hosts the browsers — no cold starts, container orchestration, or Chromium version pinning on your side.
 - **Clean separation of state**: Managed Agents holds the conversation and tool outputs; Kernel holds the page, cookies, and downloads — so you can inspect each side on its own.
 - **Parallel by default**: fan out one browser per subagent and run them concurrently, so a single coordinator can cover many pages at once.
-- **Stealth, non-headless browsing**: [stealth mode](/browsers/bot-detection/stealth) drives real Chromium that renders and behaves like a human visitor, not a flagged bot.
+- **Non-headless browsing with anti-detection**: Kernel drives real Chromium that renders and behaves like a human visitor, not a flagged bot, with optional [challenge handling and a managed proxy](/browsers/bot-detection/challenge-handling).
 - **Managed Authentication**: Claude Managed Agents can seamlessly access browsers on behalf of users using Kernel's secure, permissioned abstraction of user identity.
 - **Persistent session state**: carry cookies and logins across runs with [Profiles](/browsers/profiles), so agents resume where they left off.
 - **Built-in observability**: watch agents drive their browsers live with [Live View](/browsers/live-view), or review a run afterward with [session replays](/browsers/replays).
@@ -36,7 +36,7 @@ A Managed Agents + Kernel setup has two kinds of resources:
   - one or more **agents** — the system prompt, model, and tools that define behavior.
 - **Sessions**, which are ephemeral. Each session opens against an agent, attaches the vault, runs one task while you stream its events, and is deleted when done.
 
-Inside a session, the agent uses its built-in shell to run the Kernel CLI — e.g. `kernel browsers create --stealth`, `kernel browsers playwright execute`, `kernel browsers computer …` — to provision and drive cloud browsers. 
+Inside a session, the agent uses its built-in shell to run the Kernel CLI — e.g. `kernel browsers create --challenge-handling --proxy-mode auto`, `kernel browsers playwright execute`, `kernel browsers computer …` — to provision and drive cloud browsers. 
 
 ## Prerequisites
 
@@ -122,8 +122,8 @@ const WORKER_SYSTEM_PROMPT = `You are a browser-automation engineer in a Linux s
 The Kernel CLI (@onkernel/cli, binary "kernel") is preinstalled and reads KERNEL_API_KEY
 automatically. KERNEL_API_KEY is an opaque placeholder — never echo, print, or log it.
 
-Create browsers with stealth and NEVER headless:
-  kernel browsers create --stealth -o json
+Create browsers with challenge handling and Kernel's managed proxy, and NEVER headless:
+  kernel browsers create --challenge-handling --proxy-mode auto -o json
 Drive the page with Playwright + computer-use + screenshots, then clean up:
   kernel browsers playwright execute <id> -o json 'await page.goto("https://example.com",{waitUntil:"load"}); return { title: await page.title() };'
   kernel browsers computer screenshot <id> --to shot.png
@@ -216,7 +216,7 @@ await client.beta.agents.archive(worker.id);
 
 ## Next steps
 
-- Learn about [stealth mode](/browsers/bot-detection/stealth) for reliable, non-headless browsing
+- Learn about [challenge handling and proxies](/browsers/bot-detection/challenge-handling) for getting past bot detection
 - Use [Playwright Execution](/browsers/playwright-execution) to run structured Playwright from the CLI
 - Debug runs with [live view](/browsers/live-view)
 - Persist browser state across sessions with [Managed Auth](/auth)
