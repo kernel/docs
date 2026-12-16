@@ -190,7 +190,7 @@ org_usage = kernel.organization.usage.retrieve()
 print(org_usage.net_spend_usd, org_usage.credits.remaining_usd)
 
 project_usage = kernel.projects.usage.retrieve("production")
-print(project_usage.gross_spend_usd, project_usage.spending_cap)
+print(project_usage.gross_spend_usd, project_usage.spending_cap and project_usage.spending_cap.percent_used)
 ```
 </CodeGroup>
 
@@ -200,6 +200,7 @@ How to read the response:
 - **Freshness:** usage and credit figures are cached for up to 5 minutes, and `as_of` shows when they were read. Cap settings and reached status are read live.
 - **Amounts:** spend and credit values are usd decimal strings, such as `"12.5"`.
 - **Org vs project spend:** `net_spend_usd` subtracts credits applied this period. Project usage reports gross spend only, because organization credits aren't divided among projects.
+- **Cap progress:** to track a cap, use `spending_cap.used_usd` and `percent_used`, which measure usage the same way the cap does. They follow the usage cache, so check `reached` for whether the cap is reached right now.
 - **No cap:** `spending_cap` is `null` when the scope has no cap configured.
 - **Billing unavailable:** a `503` with code `billing_unavailable` means usage data is temporarily unavailable. Retry later.
 
@@ -208,7 +209,7 @@ Neither endpoint needs browser permissions. A key with a [policy](/info/api-key-
 | Endpoint | Action and resource | Key scope |
 | --- | --- | --- |
 | `GET /org/usage` | `organizations:read` on `organizations/{org_id}` | Organization-scoped only; project-scoped keys get a `403` |
-| `GET /org/projects/{id_or_name}/usage` | `projects:read` on `projects/{project_id}` | Organization-scoped, or project-scoped for its own project |
+| `GET /org/projects/{id_or_name}/usage` | `projects:read` on `projects/{project_id}` | Organization-scoped, or project-scoped for its own project; other projects return `404` |
 
 ## Operational details
 
