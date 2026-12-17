@@ -16,7 +16,7 @@ One org-wide limit covers every browser you're running, whether created on deman
 | App invocations (per app) | 5 | 10 | 20 | Custom |
 | Managed auth health check interval | 6 hours minimum | 1 hour minimum | 20 minutes minimum | Custom |
 
-Limits are org-wide unless stated otherwise. On the Start-Up plan, [scaling packs](/info/scaling-packs) raise the concurrent browser limit in steps of 25, up to 500.
+Limits are org-wide unless stated otherwise. On eligible Start-Up plans, organization admins can buy [scaling packs](/info/scaling-packs) in **Billing** to raise the limit by 25 concurrent browsers at a time, up to 500.
 
 Two things count against the concurrent browser limit that people don't expect:
 
@@ -24,6 +24,16 @@ Two things count against the concurrent browser limit that people don't expect:
 - **Browsers in [standby](/browsers/standby) count.** Standby stops usage charges, not the concurrency slot. Delete the browser to release it.
 
 Set per-project caps if you're splitting one org limit across teams or environments — see [project concurrency limits](/info/projects#concurrency-limits).
+
+### When you hit a concurrency limit
+
+Check the `code` field in the `429 Too Many Requests` response.
+
+- `org_limit_exceeded` — Delete unused on-demand browsers or shrink your pools. For a higher limit on Start-Up, check [scaling pack eligibility](/info/scaling-packs#availability).
+- `project_limit_exceeded` — Free capacity in the project or raise its [concurrency cap](/info/projects#concurrency-limits).
+- `region_limit_exceeded` — Free capacity in that region or choose [another region](/browsers/regions).
+
+Use [`kernel org limits get`](/reference/cli/org#kernel-org-limits-get) or `GET /org/limits` to check your effective org limit and available capacity.
 
 ## Rate limits
 
@@ -43,9 +53,9 @@ Exceeding a rate limit returns `429 Too Many Requests`. Rate-limited endpoints i
 | `X-RateLimit-Remaining` | Requests remaining in the current window |
 | `Retry-After` | Seconds to wait before retrying (only on `429` responses) |
 
-All Kernel SDKs retry a `429` up to 2 times, honoring `Retry-After`. If retries are exhausted, the SDK raises a typed `RateLimitError` carrying the response headers, so you can apply your own backoff. Queue on your side rather than tightening the retry loop: a `429` means the org is over budget for the minute, so retrying faster doesn't help.
+All Kernel SDKs retry a `429` up to 2 times, honoring `Retry-After`. If retries are exhausted, the SDK raises a typed `RateLimitError` carrying the response headers. When the response code is `rate_limit_exceeded`, queue requests and honor `Retry-After` before retrying.
 
-If you're hitting the ceiling in normal operation, [contact us](https://calendly.com/d/d3tn-5kp-5yt) — the limit is raisable.
+Your organization shares one `POST /browsers` rate limit across all regions. Each Start-Up [scaling pack](/info/scaling-packs) adds 10 requests per minute to that limit. For other rate-limit increases, [contact us](https://calendly.com/d/d3tn-5kp-5yt).
 
 ## Per-browser resources
 
