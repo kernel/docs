@@ -6,7 +6,7 @@ description: "Persist and reuse browser state across browser sessions"
 
 Browser Profiles persist cookies, site data, open tabs, and preferences across browser sessions. Use them to resume workflows, maintain a browser identity, share seeded state with parallel workers, or launch an authenticated browser.
 
-[Managed Auth](/auth/managed-auth) can create and refresh authentication state inside a profile, but profiles work independently. You can create, load, and save profiles directly through the SDK, API, CLI, or MCP server.
+profiles are the browser-state foundation of [Managed Auth](/auth/overview). use [Fill from Vault](/auth/fill-from-vault) to log in, then save the profile. your agent or script decides when to refresh authentication. you can also use profiles for workflows that do not need login.
 
 ## What profiles preserve
 
@@ -30,11 +30,11 @@ A profile's `name` must be unique within its [project](/info/projects), but you 
 <span id="override-opening-existing-tabs-in-a-new-session" />
 <span id="loading-a-profile-into-an-existing-browser" />
 
-Each browser loads a snapshot of the profile when you attach it. Changes made in that browser remain isolated unless you enable `save_changes`. When the Kernel browser is deleted or times out, Kernel replaces the stored profile with that browser's complete state.
+each browser loads a snapshot when you attach the profile. changes stay local until you save explicitly or enable `save_changes` for an automatic teardown save. see [save models](/browsers/profiles/save-and-reuse#choose-a-save-model) to choose which state you retain.
 
 <Steps>
   <Step title="Create a profile">
-    Create a named profile once, or let Managed Auth create one for an authentication connection.
+    create a named profile before attaching it to a browser.
   </Step>
   <Step title="Attach it to a browser">
     Start a browser with the profile to load its saved state. Add `save_changes: true` when you want changes from this browser to persist.
@@ -53,15 +53,14 @@ For a complete implementation, see [Save and reuse state](/browsers/profiles/sav
 
 ## Combine profiles with authentication
 
-Profiles, Managed Auth, and Vaults handle different parts of a durable authenticated workflow. Profiles preserve browser state. Managed Auth can create and refresh authentication within that state; an agent can use Vaults to sign in without receiving raw credential values.
+[Managed Auth](/auth/overview) uses vaults for credentials and profiles for authenticated browser state. your agent or script handles navigation, fills credentials when needed, verifies login, and saves the profile.
 
-| Capability | Role in the workflow | How it works with profiles |
-| --- | --- | --- |
-| Browser Profiles | Preserve cookies, site data, tabs, and preferences between sessions | Provide the durable browser state that authentication tools can update |
-| [Managed Auth](/auth/managed-auth) | Let Kernel complete and maintain supported login flows | Create and refresh authentication state in a profile |
-| [Vaults](/vaults/overview) | Let an agent fill login forms without receiving raw credential values | Pair with a profile to preserve the authenticated state after the agent signs in |
+| building block | role |
+| --- | --- |
+| [vaults](/vaults/overview) | store credential items for Fill from Vault |
+| profiles | preserve cookies and browser state after login |
 
-For agent-managed logins, use a vault to complete sign-in and attach a profile with `save_changes: true`. Later browser sessions can then reuse the resulting cookies and site data.
+save immediately after successful login. follow [stay logged in](/auth/stay-logged-in) for on-demand recovery and customer-run keep-warm workflows.
 
 <span id="snapshot-and-concurrency-model" />
 
@@ -104,7 +103,7 @@ Profiles support several agent architectures beyond authentication:
 - **Maintain an end-user identity** — assign one profile to each user or account your application serves.
 - **Run concurrent tasks for one user** — keep one browser for that user and open a tab for each task so they share live identity state.
 - **Seed parallel workers** — let many browsers load the same baseline without writing it back.
-- **Reuse multi-site authentication** — attach Managed Auth connections for several domains to one profile.
+- **reuse multi-site authentication**: use a vault for the account's site credentials and save their authenticated state to one profile.
 - **Reduce bot challenges** — pair stable profile state with a consistent proxy so a site sees a returning browser.
 
 See [Patterns for AI agents](/browsers/profiles/agent-patterns) for the recommended profile topology for each case.

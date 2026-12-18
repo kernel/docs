@@ -20,21 +20,21 @@ Use separate browser sessions when tasks need isolation, different proxies or br
 
 ## Use one writer and many readers
 
-Multiple browsers can safely load the same profile when they don't save changes. If a workflow needs to persist state, designate one browser as the writer and set `save_changes: true` only on that browser.
+multiple browsers can safely load the same profile when they don't save changes. designate one browser as the writer. `save_changes: false` disables teardown saves, but explicit saves still write to the profile. read-only workers must avoid both kinds of writes; see [save models](/browsers/profiles/save-and-reuse#choose-a-save-model).
 
-If multiple browsers write to the same profile, the browser that ends last overwrites changes saved by the others. Use a separate profile per independent writer when each browser needs durable state.
+if multiple browsers use automatic teardown saves, the last teardown can overwrite state saved by another browser. saves replace complete snapshots, so give each independent writer its own profile when it needs durable state.
 
 | Topology | Recommendation |
 | --- | --- |
 | Concurrent tasks act as the same end user | Use one browser with one tab per task |
 | Many browsers need the same starting state | Load one profile without `save_changes` |
-| One browser updates state for future runs | Give that browser `save_changes: true` |
+| one browser updates state for future runs | use explicit saves, or enable `save_changes: true` only on that writer |
 | Many browsers each need durable state | Give each writer its own profile |
 | Several browsers must contribute selected state | Transfer the required cookies or storage explicitly |
 
 ## Detect active writers
 
-Before starting a writer, list active browsers matching the profile ID and check `profile_save_changes`.
+to find automatic teardown writers, list active browsers matching the profile id and check `profile_save_changes`. this query can't detect a browser that will save explicitly with `save_changes: false`, so it isn't a substitute for your writer lock.
 
 <CodeGroup>
 ```typescript TypeScript
@@ -101,7 +101,7 @@ if err := pager.Err(); err != nil {
 ```
 </CodeGroup>
 
-The writer check and browser creation are separate requests. If several workers can start sessions concurrently, protect both operations with your own lock or lease so two workers can't pass the check at the same time.
+the writer check and browser creation are separate requests. all writers must use the same application-owned lock or lease. hold it through the explicit save and, when `save_changes: true`, through browser deletion so a teardown save can't race another writer.
 
 ## Understand running-browser behavior
 
