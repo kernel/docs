@@ -125,6 +125,34 @@ policy = {
 Use pool `pool_6m2k9q4s`, configured with profile `prof_7h2kq9x4m1`. If its browsers also carry vaults or saved extensions, grant use of those resources too. An acquire-time profile that saves changes also needs `profiles:write`.
 </Accordion>
 
+<Accordion title="Invoke approved WebMCP tools on one browser">
+List and invoke three custom WebMCP tools on one browser, and nothing else. Give this key to an agent that should only read mail on a browser your user approved.
+
+<CodeGroup>
+```typescript TypeScript
+const policy = {
+  statements: [
+    { action: 'browsers:webmcp_invoke', resource: 'projects/proj_staging_9f3k/browsers/kw3e0fmm8ndfbs2g7k7d4tkl/webmcp_tools/purelymail.com/list_folders' },
+    { action: 'browsers:webmcp_invoke', resource: 'projects/proj_staging_9f3k/browsers/kw3e0fmm8ndfbs2g7k7d4tkl/webmcp_tools/purelymail.com/list_messages' },
+    { action: 'browsers:webmcp_invoke', resource: 'projects/proj_staging_9f3k/browsers/kw3e0fmm8ndfbs2g7k7d4tkl/webmcp_tools/purelymail.com/read_message' },
+  ],
+};
+```
+
+```python Python
+policy = {
+    "statements": [
+        {"action": "browsers:webmcp_invoke", "resource": "projects/proj_staging_9f3k/browsers/kw3e0fmm8ndfbs2g7k7d4tkl/webmcp_tools/purelymail.com/list_folders"},
+        {"action": "browsers:webmcp_invoke", "resource": "projects/proj_staging_9f3k/browsers/kw3e0fmm8ndfbs2g7k7d4tkl/webmcp_tools/purelymail.com/list_messages"},
+        {"action": "browsers:webmcp_invoke", "resource": "projects/proj_staging_9f3k/browsers/kw3e0fmm8ndfbs2g7k7d4tkl/webmcp_tools/purelymail.com/read_message"},
+    ],
+}
+```
+</CodeGroup>
+
+The tools are custom tools the browser loaded under namespace `purelymail.com`. Other tools, including `send_message` and any tool the page registers itself, aren't listed for this key, and invoking them returns `404`. End the resource with `webmcp_tools/purelymail.com/*` to name every tool in the namespace. The key can't get, delete, or connect to the browser. See [WebMCP access policies](/browsers/webmcp-access-policies) for the complete pattern.
+</Accordion>
+
 <Accordion title="Run an existing auth connection">
 Read a connection and start logins using its saved profile and credential, including saving updated credential values.
 
