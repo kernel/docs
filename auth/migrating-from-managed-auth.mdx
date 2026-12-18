@@ -1,0 +1,60 @@
+---
+title: "Migrating from Managed Auth"
+description: "move existing managed auth connections to Fill from Vault while keeping their browser profiles"
+noindex: true
+---
+
+managed auth is deprecated. this guide moves existing connections to workflows that own login through Fill from Vault. keep each account's profile so later runs reuse its authenticated state.
+
+For new authentication workflows and the general login playbook, start with [Stay Logged In](/auth/stay-logged-in).
+
+## Prepare the handoff
+
+- Give one workflow ownership of Profile writes. Disable the connection's background `health_checks` and `auto_reauth` in [connection configuration](/auth/configuration#automatic-reauthentication). Don't run interactive Managed Auth logins against the Profile during the handoff.
+- Keep the connection and saved credential while using [Fill from Managed Auth](/auth/fill-from-managed-auth). The Vault item reads that credential on each fill. Deleting the connection makes the item unavailable.
+- Check the [bridge requirements](/auth/fill-from-managed-auth#requirements). Connections backed by 1Password can't back a bridge item. Use [1Password brokered approval](/vaults/1password) for those accounts instead.
+
+## Path 1: Agent-driven login
+
+Use this path when your agent loads a user's Profile and can handle login during a task.
+
+<Steps>
+  <Step title="Reuse the existing credential">
+    Create a Vault credential item backed by the existing connection using [Fill from Managed Auth](/auth/fill-from-managed-auth). Attach the Vault and existing Profile when you create the browser. The user doesn't need to enter the saved credential again.
+  </Step>
+  <Step title="Move login into your agent">
+    Follow the [on-demand login pattern](/auth/stay-logged-in#log-in-before-starting-parallel-tasks). Your agent checks authentication, fills when needed, verifies login, and saves the Profile immediately. Use the same per-Profile writer lock for login and credential cutover.
+  </Step>
+  <Step title="Cut over when credentials change">
+    On a confirmed password rotation or explicit rejection of the stored credential, replace the bridge item with a native Vault item. A native item uses `provider: "kernel"` and stores its own values. Don't trigger cutover for a timeout, CAPTCHA, or ambiguous page.
+
+    Use this three-line agent prompt only for a `managed_auth` bridge or a native `kernel` credential item. `collection_url` below means the returned collection action's `url`, not a separate API field.
+
+    ```text
+    If item.spec.provider == 'managed_auth': delete the bridge item, PUT a credential item at the same key with provider 'kernel' and declared login fields, then send collection_url to the user.
+    Else: use the item's collection action, or invoke its advertised collect operation to get one; send collection_url to the user.
+    Wait for collection, fill and submit the login form, verify authentication, then save the Profile immediately.
+    ```
+
+    The provider can't change in place. Deleting the bridge item doesn't delete the connection or saved credential. Keep the new item's ID if your workflow stores item IDs instead of keys. If creation fails after deletion, stop and resume creating the native item; don't keep retrying the login.
+
+    Declare sensitive username and password fields without values, then follow [hosted collection](/vaults/credentials#collect-values-from-the-user). Share its URL only with the intended user, outside the agent-controlled browser. Hosted forms don't collect TOTP seeds or passkeys; configure those through the [credential item guide](/vaults/credentials).
+  </Step>
+</Steps>
+
+You can also re-collect credentials into native Vault items upfront. Neither path requires exporting secrets or updating the legacy credentials backend first. Retire a connection only after no workflow uses its bridge item.
+
+<Note>
+  [TODO] Add full runnable TypeScript and Python migration examples for bridge creation, lazy delete-and-PUT cutover, hosted collection, and Profile save.
+</Note>
+
+## Path 2: Scheduled login script
+
+Use this path when a fixed-site workflow loads an existing Profile before unattended work.
+
+1. Keep that Profile and give the refresh script ownership of its writer lock.
+2. Reuse a ready bridge item while migrating, or collect credentials into a native Vault item upfront. Apply the same lazy cutover above if the bridge credential is rejected or rotated.
+3. Run a Playwright, Browser REPL, or KERNEL App script on your scheduler. The script checks authentication, uses Vault fill when needed, verifies login, and saves the Profile immediately.
+4. Handle human-required steps through your application. Don't repeatedly submit rejected credentials or approvals.
+
+Follow [scheduled profile refresh](/auth/stay-logged-in#refresh-logins-on-a-schedule) for the script safety rules. Use the [authentication FAQ](/auth/faq) for login scenarios and human handoff, and [Profile Sharing and Concurrency](/browsers/profiles/concurrency) for existing workers that need to reopen after a refresh.
