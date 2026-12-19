@@ -25,6 +25,21 @@ Allow only the destinations used by your integration. Apply the Live View and re
 
 Browser URLs are moving to port `443`, which omits `:8443`. Allow both ports during the rollout and use URLs returned by the API without rewriting them.
 
+## IPv6 for macOS browsers
+
+Hostnames for [macOS browsers](/browsers/macos) currently resolve only to IPv6 addresses (`AAAA` records). The Kernel API (`api.onkernel.com`) accepts IPv4 connections, so browser creation can succeed even when you can't connect to the browser itself.
+
+**Direct connections require IPv6.** The API doesn't proxy the following URLs. Allow outbound IPv6 on TCP ports `443` and `8443` from each client or viewer that uses them:
+
+- **CDP** (`cdp_ws_url`): the machine running your automation opens the WebSocket.
+- **Live View** (`browser_live_view_url`): each viewer's browser loads the page and opens a signaling WebSocket directly, even in an iframe.
+- **Replay links** (`replay_view_url`): the viewer first connects to the browser host, which redirects to a signed S3 URL when the recording is available there.
+- **HTTP requests to `base_url`**: the machine making the request connects directly to the browser host.
+
+**SDK calls can use IPv4.** The [SDK calls listed below](#sdk-direct-routing) connect directly by default and can time out on an IPv4-only network. Set `KERNEL_BROWSER_ROUTING_SUBRESOURCES=""` before starting your program to send them all through the API instead. This works for [Playwright Execution](/browsers/playwright-execution), but not for Playwright's `connectOverCDP()`.
+
+**Replay downloads work over IPv4.** Use [`kernel.browsers.replays.download()`](/browsers/replays#downloading-all-replays) or `GET /browsers/{id_or_name}/replays/{replay_id}` on `api.onkernel.com` to download the MP4 without opening `replay_view_url`.
+
 ## SDK direct routing
 
 The Node, Python, and Go SDKs send some browser calls straight to the browser instead of through `api.onkernel.com`: `curl`, `computer`, `playwright`, `process`, `fs`, `logs/stream`, `telemetry/stream`, `repl`, and `webmcp`. These calls use the same domains and ports as `cdp_ws_url`, so a firewall that only allows the API host blocks them.
@@ -36,11 +51,11 @@ Set `KERNEL_BROWSER_ROUTING_SUBRESOURCES` before your program starts.
 | Value | Behavior |
 | --- | --- |
 | Not set | Route the default subresources directly. |
-| Empty, or only whitespace | Route nothing directly. Every call goes through the API. |
+| Empty, or only whitespace | Send all SDK requests through the API. |
 | Comma-separated list | Route only the subresources you list. |
 
 ```bash
-# Send every call through the API
+# Send all SDK requests through the API
 export KERNEL_BROWSER_ROUTING_SUBRESOURCES=""
 
 # Route only Playwright and REPL calls directly
@@ -88,7 +103,7 @@ frame-src https://*.onkernel.com
 
 - If API, SDK, or authenticated CLI requests time out, verify access to `api.onkernel.com:443`.
 - If `kernel login` doesn't complete, verify access to `auth.onkernel.com:443` and `dashboard.onkernel.com:443`.
-- If browser creation succeeds but CDP, WebDriver BiDi, or Live View won't connect, verify access to both wildcard domains on ports `443` and `8443`.
+- If browser creation succeeds but CDP, WebDriver BiDi, or Live View won't connect, verify access to both wildcard domains on ports `443` and `8443`. For [macOS browsers](#ipv6-for-macos-browsers), check outbound IPv6 on the affected client or viewer's network.
 - If Live View loads but remains disconnected or doesn't show video, verify access to the STUN and TURN destinations.
 - If the replay player loads but a recording doesn't play, verify access to the replay file destination.
 - If `process`, `fs`, `playwright`, or `repl` calls time out but browser creation works, allow both wildcard domains on ports `443` and `8443`, or set `KERNEL_BROWSER_ROUTING_SUBRESOURCES=""`.
