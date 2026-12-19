@@ -25,6 +25,12 @@ Allow only the destinations used by your integration. Apply the Live View and re
 
 Browser URLs are moving to port `443`, which omits `:8443`. Allow both ports during the rollout and use URLs returned by the API without rewriting them.
 
+## IPv6 for macOS browsers
+
+For [macOS browsers](/browsers/macos), the hostname in `cdp_ws_url` currently resolves only to IPv6 addresses (`AAAA` records). Allow outbound IPv6 traffic on TCP ports `443` and `8443` from the machine running your CDP client.
+
+On an IPv4-only network, you can still use [Playwright Execution](/browsers/playwright-execution) by [routing SDK calls through the API](#change-which-calls-route-directly). This setting doesn't reroute the CDP WebSocket.
+
 ## SDK direct routing
 
 The Node, Python, and Go SDKs send some browser calls straight to the browser instead of through `api.onkernel.com`: `curl`, `computer`, `playwright`, `process`, `fs`, `logs/stream`, `telemetry/stream`, `repl`, and `webmcp`. These calls use the same domains and ports as `cdp_ws_url`, so a firewall that only allows the API host blocks them.
