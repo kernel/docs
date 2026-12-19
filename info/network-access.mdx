@@ -31,13 +31,14 @@ Hostnames for [macOS browsers](/browsers/macos) currently resolve only to IPv6 a
 
 **Direct connections require IPv6.** The API doesn't proxy the following URLs. Allow outbound IPv6 on TCP ports `443` and `8443` from each client or viewer that uses them:
 
-- **CDP** (`cdp_ws_url`) and **WebDriver BiDi** (`webdriver_ws_url`): the machine running your automation opens the WebSocket.
-- **Live View** (`browser_live_view_url`) and the **replay player** (`replay_view_url`): each viewer's browser loads the page directly, even in an iframe. Live View also opens a signaling WebSocket before the TURN relay can carry media.
+- **CDP** (`cdp_ws_url`): the machine running your automation opens the WebSocket.
+- **Live View** (`browser_live_view_url`): each viewer's browser loads the page and opens a signaling WebSocket directly, even in an iframe.
+- **Replay links** (`replay_view_url`): the viewer first connects to the browser host, which redirects to a signed S3 URL when the recording is available there.
 - **HTTP requests to `base_url`**: the machine making the request connects directly to the browser host.
 
 **SDK calls can use IPv4.** The [SDK calls listed below](#sdk-direct-routing) connect directly by default and can time out on an IPv4-only network. Set `KERNEL_BROWSER_ROUTING_SUBRESOURCES=""` before starting your program to send them all through the API instead. This works for [Playwright Execution](/browsers/playwright-execution), but not for Playwright's `connectOverCDP()`.
 
-To watch a recording on an IPv4-only network, [download the replay](/browsers/replays#downloading-all-replays) through the API instead of opening the player.
+**Replay downloads work over IPv4.** Use [`kernel.browsers.replays.download()`](/browsers/replays#downloading-all-replays) or `GET /browsers/{id_or_name}/replays/{replay_id}` on `api.onkernel.com` to download the MP4 without opening `replay_view_url`.
 
 ## SDK direct routing
 
