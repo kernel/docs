@@ -126,15 +126,15 @@ Use pool `pool_6m2k9q4s`, configured with profile `prof_7h2kq9x4m1`. If its brow
 </Accordion>
 
 <Accordion title="Invoke approved WebMCP tools on one browser">
-List and invoke three custom WebMCP tools on one browser, and nothing else. Give this key to an agent that should only read mail on a browser your user approved.
+Preview (not verified in production): your app recorded **Read mail**, not **Send mail**. Use the returned session ID in all three resources.
 
 <CodeGroup>
 ```typescript TypeScript
 const policy = {
   statements: [
-    { action: 'browsers:webmcp_invoke', resource: 'projects/proj_staging_9f3k/browsers/kw3e0fmm8ndfbs2g7k7d4tkl/webmcp_tools/purelymail.com/list_folders' },
-    { action: 'browsers:webmcp_invoke', resource: 'projects/proj_staging_9f3k/browsers/kw3e0fmm8ndfbs2g7k7d4tkl/webmcp_tools/purelymail.com/list_messages' },
-    { action: 'browsers:webmcp_invoke', resource: 'projects/proj_staging_9f3k/browsers/kw3e0fmm8ndfbs2g7k7d4tkl/webmcp_tools/purelymail.com/read_message' },
+    { action: 'browsers:webmcp_invoke', resource: 'browsers/kw3e0fmm8ndfbs2g7k7d4tkl/webmcp_tools/purelymail.com/list_folders' },
+    { action: 'browsers:webmcp_invoke', resource: 'browsers/kw3e0fmm8ndfbs2g7k7d4tkl/webmcp_tools/purelymail.com/list_messages' },
+    { action: 'browsers:webmcp_invoke', resource: 'browsers/kw3e0fmm8ndfbs2g7k7d4tkl/webmcp_tools/purelymail.com/read_message' },
   ],
 };
 ```
@@ -142,15 +142,15 @@ const policy = {
 ```python Python
 policy = {
     "statements": [
-        {"action": "browsers:webmcp_invoke", "resource": "projects/proj_staging_9f3k/browsers/kw3e0fmm8ndfbs2g7k7d4tkl/webmcp_tools/purelymail.com/list_folders"},
-        {"action": "browsers:webmcp_invoke", "resource": "projects/proj_staging_9f3k/browsers/kw3e0fmm8ndfbs2g7k7d4tkl/webmcp_tools/purelymail.com/list_messages"},
-        {"action": "browsers:webmcp_invoke", "resource": "projects/proj_staging_9f3k/browsers/kw3e0fmm8ndfbs2g7k7d4tkl/webmcp_tools/purelymail.com/read_message"},
+        {"action": "browsers:webmcp_invoke", "resource": "browsers/kw3e0fmm8ndfbs2g7k7d4tkl/webmcp_tools/purelymail.com/list_folders"},
+        {"action": "browsers:webmcp_invoke", "resource": "browsers/kw3e0fmm8ndfbs2g7k7d4tkl/webmcp_tools/purelymail.com/list_messages"},
+        {"action": "browsers:webmcp_invoke", "resource": "browsers/kw3e0fmm8ndfbs2g7k7d4tkl/webmcp_tools/purelymail.com/read_message"},
     ],
 }
 ```
 </CodeGroup>
 
-The tools are custom tools the browser loaded under namespace `purelymail.com`. Other tools, including `send_message` and any tool the page registers itself, aren't listed for this key, and invoking them returns `404`. End the resource with `webmcp_tools/purelymail.com/*` to name every tool in the namespace. The key can't get, delete, or connect to the browser. See [WebMCP access policies](/browsers/webmcp-access-policies) for the complete pattern.
+The browser policy must also allow these tools. A namespace wildcard would include `send_message` on the key. See [WebMCP access policies](/browsers/webmcp-access-policies).
 </Accordion>
 
 <Accordion title="Run an existing auth connection">
