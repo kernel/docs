@@ -63,7 +63,7 @@ If a firewall or network policy restricts outbound traffic, allow the [Live View
 
 ## Replays
 
-Replays are MP4 recordings you start and stop on demand - capture as many clips per session as you need. They're the right tool for post-hoc debugging: a failed run gives you one or more videos to scrub through, share, or attach to a bug report.
+Replays are MP4 recordings you can review after a run. They're the right tool for post-hoc debugging: a failed run gives you one or more videos to scrub through, share, or attach to a bug report. Set `start_replay: true` when you create or acquire a browser to record the whole session, or start and stop clips on demand as shown below.
 
 Replays can also be enabled on managed auth sessions, so you can [debug failed logins](https://www.kernel.sh/docs/auth/configuration#record-sessions-for-debugging) the same way.
 
@@ -74,7 +74,7 @@ const replay = await kernel.browsers.replays.start(kernelBrowser.session_id);
 // ...run the agent...
 
 await kernel.browsers.replays.stop(replay.replay_id, {
-  id: kernelBrowser.session_id,
+  id_or_name: kernelBrowser.session_id,
 });
 ```
 
@@ -85,7 +85,7 @@ replay = kernel.browsers.replays.start(kernel_browser.session_id)
 
 kernel.browsers.replays.stop(
     replay.replay_id,
-    id=kernel_browser.session_id,
+    id_or_name=kernel_browser.session_id,
 )
 ```
 
@@ -100,7 +100,7 @@ if err != nil {
 if err := client.Browsers.Replays.Stop(
 	ctx,
 	replay.ReplayID,
-	kernel.BrowserReplayStopParams{ID: kernelBrowser.SessionID},
+	kernel.BrowserReplayStopParams{IDOrName: kernelBrowser.SessionID},
 ); err != nil {
 	panic(err)
 }
@@ -114,7 +114,7 @@ kernel browsers replays start <session-id>
 
 # Stop and download
 kernel browsers replays stop <session-id> <replay-id>
-kernel browsers replays download <session-id> <replay-id> -o replay.mp4
+kernel browsers replays download <session-id> <replay-id> -f replay.mp4
 ```
 </CodeGroup>
 

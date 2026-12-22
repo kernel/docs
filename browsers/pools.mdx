@@ -28,7 +28,7 @@ Idle browsers in a pool aren't billed, but the pool's capacity counts against yo
 A few constraints to weigh before moving a workload onto a browser pool:
 
 - **No GPU browsers.** GPU-accelerated browsers are on-demand only. Use `browsers.create()` for WebGL, video, or canvas-heavy work.
-- **One fixed configuration per browser pool**, with `start_url` the only setting you can override per acquisition — see [Create a browser pool](#create-a-browser-pool).
+- **One baseline configuration per browser pool.** You can override settings such as `start_url` and `start_replay` when you acquire a browser — see [Create a browser pool](#create-a-browser-pool).
 - **A profile set on the browser pool loads read-only**, and a browser pool holds one at a time — see [Per-user profiles with browser pools](#per-user-profiles-with-browser-pools) for how to persist state per user.
 - **Browser pool capacity counts against your [concurrency limit](/browsers/concurrency-and-limits#concurrency)** whether or not its browsers are acquired, though idle pooled browsers aren't billed.
 - **Plan-gated.** Browser pools are available on the Start-Up and Enterprise plans.
@@ -310,6 +310,8 @@ Browser pools shine at higher concurrency, but even a small one is worth it when
 Update the browser pool's configuration. By default, existing idle browsers keep their current configuration and only newly created browsers use the new one. Pass `discard_all_idle: true` to discard all idle browsers and rebuild them immediately with the new configuration.
 
 Egress allowlists are the exception: changing `network.allowed_hosts` automatically replaces idle browsers. Already acquired browsers keep their list until release, when Kernel restores the current pool baseline or replaces the browser. See [allowlists with browser pools](/browsers/egress-allowlists#use-allowlists-with-browser-pools) for examples.
+
+Updates to `start_replay` apply to future acquisitions, including browsers already waiting in the pool.
 
 Providing `network` replaces the whole object, not individual fields. Include every network setting you want to preserve; omit `network` to leave it unchanged, or send `network: {}` to clear it.
 
