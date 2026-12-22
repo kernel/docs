@@ -8,7 +8,7 @@ The `fingerprint` option sets the operating system a browser session reports to 
 Use it when a target site behaves differently for macOS and Linux visitors, or when you want the browser's OS identity stated explicitly and kept stable for the whole session. If you omit `fingerprint`, the browser keeps Kernel's default behavior.
 
 <Warning>
-Browser fingerprints are in closed beta. To enable them for your organization, [contact support](mailto:support@kernel.sh) with your use case and the websites you want to access. Requests from organizations that aren't enabled return a `fingerprint_disabled` error.
+Browser fingerprints are in beta. Every organization can use them, and there's nothing to turn on: pass `fingerprint` when you create a browser through the API, an SDK, or the CLI, as shown in [Set a fingerprint](#set-a-fingerprint). The identities Kernel applies and the requirements below can change. Results vary by site, so test against your target site before you rely on a fingerprint.
 </Warning>
 
 ## Set a fingerprint
@@ -81,9 +81,7 @@ Both `os` values need SDK `0.150.0` or later and CLI `v0.53.0` or later.
 | `os` | Identity the browser presents |
 |------|-------------------------------|
 | `linux` | The native Linux identity of Kernel's browsers, stated explicitly and kept stable for the session. |
-| `macos` | A Chrome on macOS (Apple silicon) identity. |
-
-`linux` is enabled separately from `macos` during the beta. If your organization has fingerprint access but a `linux` request returns `fingerprint.os linux is not enabled for this organization`, ask support to enable it.
+| `macos` | A Chrome on macOS (Apple silicon) identity. Kernel picks one of its Mac identities for the session. |
 
 ## What a fingerprint covers
 
@@ -114,7 +112,7 @@ You can combine `fingerprint` with a [proxy](/proxies/overview) and with a [prof
 
 ## Read the fingerprint back
 
-The browser object returned by the API includes the session's `fingerprint`, for example when you create, retrieve, or list browsers. Treat the field as optional: it's omitted for sessions created without a fingerprint, and during the beta some `macos` sessions don't report it yet.
+The browser object returned by the API includes the session's `fingerprint`, for example when you create, retrieve, or list browsers. Treat the field as optional: it's omitted for sessions created without a fingerprint.
 
 <CodeGroup>
 ```typescript Typescript/Javascript
@@ -152,11 +150,11 @@ kernel browsers get <session-id> -o json
 
 ## Limitations
 
-- **Closed beta.** Your organization must be enabled before the API accepts `fingerprint`.
+- **Beta.** The feature is available to every organization while it's in beta. Expect changes to the identities and to the requirements above.
 - **Fixed for the session.** You set the fingerprint at creation. You can't add, change, or remove it on a running browser; create a new session instead.
 - **`macos` is an emulated identity.** Kernel browsers run on Linux infrastructure, and some sites can still tell the difference, so results vary by site. Test against your target site and compare with a browser created without `fingerprint` before you adopt it. To run a Kernel browser on macOS itself, use a [macOS browser](/browsers/macos).
 - **Not available on browser pools.** [Browser pools](/browsers/pools) don't support `fingerprint`, and browsers acquired from a pool don't have one. Create the browser directly instead.
-- **Profiles don't carry a fingerprint.** A [profile](/browsers/profiles) saved from a fingerprint session loads normally in later sessions, but those sessions only get a fingerprint if you request one again.
+- **Profiles don't request a fingerprint for you.** A [profile](/browsers/profiles) saved from a fingerprint session loads normally in later sessions, but those sessions only get a fingerprint if you request one again. When you do, a profile created after December 22, 2026 gets the same identity it had before for that `os`, so a site sees one consistent device for the profile. Older profiles get Kernel's default identity for the `os`.
 
 ## Errors
 
@@ -164,10 +162,9 @@ Requests that can't be served with a fingerprint fail instead of falling back to
 
 | Status | Code | Message | What to do |
 |--------|------|---------|------------|
-| 400 | `fingerprint_disabled` | `fingerprint configuration is in closed beta; contact Kernel to enable it for your organization` | Contact support to join the beta. |
-| 400 | `invalid_fingerprint` | `fingerprint.os linux is not enabled for this organization` | Ask support to enable `linux`, or use `macos`. |
+| 400 | `fingerprint_disabled` | `fingerprint is in beta and is not enabled for your organization; contact Kernel` | Contact support. Fingerprints are on for every organization, so this means they were turned off for yours. |
 | 400 | `invalid_fingerprint` | `fingerprint.os must be macos or linux` | Send `macos` or `linux`. Values are case-sensitive. |
-| 400 | `invalid_fingerprint` | `fingerprint requires challenge_handling.enabled=true during the closed beta` | Enable challenge handling. |
+| 400 | `invalid_fingerprint` | `fingerprint is in beta and requires challenge_handling.enabled=true` | Enable challenge handling. |
 | 400 | `invalid_fingerprint` | `fingerprint requires a headful, non-GPU browser with default memory` | Omit `headless` and `gpu` or set them to `false`, and omit `memory`. |
 | 500 | `fingerprint_apply_failed` | `failed to apply the requested fingerprint to the browser` | Retry the request. If it keeps failing, contact support. |
 | 529 | `capacity_exhausted` | Varies | No browser that supports the fingerprint is available right now. Retry later. |
