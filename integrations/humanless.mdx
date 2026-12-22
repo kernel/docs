@@ -1,0 +1,110 @@
+---
+title: "Humanless"
+description: "Check that a browser action delivers email to a sandbox inbox."
+icon: "/images/integration-icons/humanless.svg"
+---
+
+Use a Kernel browser to submit the [Humanless demo form](https://api.usehumanless.com/demo/acme). Then check delivery from your test runner. Only the sandbox address goes to the browser. Your test never logs the message or enters a verification code.
+
+## Check email delivery
+
+Set `KERNEL_API_KEY` as described in the [quickstart](/start/quickstart). Install `@onkernel/sdk` for Node.js 20+ or `kernel` and `requests` for Python.
+
+The demo normally seeds an inbox with a sample message. Set `starter` to `false` and create an empty inbox so that sample can't make the test pass.
+
+<CodeGroup>
+```typescript TypeScript
+import Kernel from '@onkernel/sdk';
+
+const kernel = new Kernel();
+const base = 'https://api.usehumanless.com/v1';
+
+async function post(path: string, body: object, key?: string) {
+  const response = await fetch(base + path, {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      ...(key ? { Authorization: `Bearer ${key}` } : {}),
+    },
+    body: JSON.stringify(body),
+    signal: AbortSignal.timeout(30000),
+  });
+  if (!response.ok) throw new Error(`POST ${path} failed (${response.status})`);
+  return response.json();
+}
+
+const demo = await post('/sandbox/keys', { starter: false });
+if (!demo.sandbox || !demo.key) throw new Error('Expected a sandbox key');
+const inbox = await post('/identities', { channels: ['email'], ttl_seconds: 900 }, demo.key);
+
+const browser = await kernel.browsers.create({ timeout_seconds: 120 });
+try {
+  const run = await kernel.browsers.playwright.execute(browser.session_id, {
+    code: `
+      await page.goto('https://api.usehumanless.com/demo/acme');
+      await page.fill('#email', ${JSON.stringify(inbox.email)});
+      await page.getByRole('button', { name: 'Send verification code' }).click();
+      await page.waitForSelector('#code');
+    `,
+  });
+  if (!run.success) throw new Error('Form submission failed');
+  const receipt = await fetch(
+    `${base}/identities/${inbox.identity_id}/wait?channel=email&timeout=20`,
+    { headers: { Authorization: `Bearer ${demo.key}` }, signal: AbortSignal.timeout(30000) },
+  );
+  if (receipt.status !== 200 || (await receipt.json()).channel !== 'email') {
+    throw new Error('No email received');
+  }
+  console.log('Email received');
+} finally {
+  await kernel.browsers.deleteByID(browser.session_id);
+}
+```
+
+```python Python
+import json
+
+import requests
+from kernel import Kernel
+
+kernel = Kernel()
+base = "https://api.usehumanless.com/v1"
+session = requests.post(f"{base}/sandbox/keys", json={"starter": False}, timeout=30)
+session.raise_for_status()
+demo = session.json()
+if not demo.get("sandbox") or not demo.get("key"):
+    raise RuntimeError("Expected a sandbox key")
+headers = {"Authorization": "Bearer " + demo["key"]}
+response = requests.post(
+    f"{base}/identities", headers=headers,
+    json={"channels": ["email"], "ttl_seconds": 900}, timeout=30,
+)
+response.raise_for_status()
+inbox = response.json()
+
+browser = kernel.browsers.create(timeout_seconds=120)
+try:
+    run = kernel.browsers.playwright.execute(
+        browser.session_id,
+        code=f"""
+          await page.goto('https://api.usehumanless.com/demo/acme');
+          await page.fill('#email', {json.dumps(inbox["email"])});
+          await page.getByRole('button', {{ name: 'Send verification code' }}).click();
+          await page.waitForSelector('#code');
+        """,
+    )
+    if not run.success:
+        raise RuntimeError("Form submission failed")
+    receipt = requests.get(
+        f"{base}/identities/{inbox['identity_id']}/wait",
+        headers=headers, params={"channel": "email", "timeout": 20}, timeout=30,
+    )
+    if receipt.status_code != 200 or receipt.json().get("channel") != "email":
+        raise RuntimeError("No email received")
+    print("Email received")
+finally:
+    kernel.browsers.delete_by_id(browser.session_id)
+```
+</CodeGroup>
+
+Both examples print `Email received` on success. The inbox expires after 15 minutes. Sandbox addresses only accept mail from the demo, so use a separate test inbox for your own app.
