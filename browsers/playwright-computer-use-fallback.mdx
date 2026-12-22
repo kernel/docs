@@ -50,8 +50,12 @@ If you use a different agent harness, the same concepts apply. If your setup doe
 
 ## Setup
 
+The scripts are ES modules, and `@earendil-works/pi-agent-core` must match the version `@onkernel/browser-loop` uses (0.83.0 for `@onkernel/browser-loop` 0.12):
+
 ```bash
-npm install @onkernel/browser-loop @onkernel/sdk @earendil-works/pi-agent-core tsx
+npm init -y
+npm pkg set type=module
+npm install @onkernel/browser-loop @onkernel/sdk @earendil-works/pi-agent-core@0.83.0 tsx
 ```
 
 Every script needs a `KERNEL_API_KEY` and a provider key for whichever model `LOOP_MODEL` points at (`anthropic:claude-sonnet-5` by default, so `ANTHROPIC_API_KEY`):
@@ -234,7 +238,7 @@ async function main(): Promise<void> {
 		}
 	} finally {
 		await kb.dispose();
-		await client.browsers.replays.stop(replay.replay_id, { id: browser.session_id });
+		await client.browsers.replays.stop(replay.replay_id, { id_or_name: browser.session_id });
 		console.log(`replay ready: ${replay.replay_view_url}`);
 		await client.browsers.deleteByID(browser.session_id);
 	}
@@ -369,7 +373,7 @@ async function main(): Promise<void> {
 		}
 	} finally {
 		await kb.dispose();
-		await client.browsers.replays.stop(replay.replay_id, { id: browser.session_id });
+		await client.browsers.replays.stop(replay.replay_id, { id_or_name: browser.session_id });
 		console.log(`replay ready: ${replay.replay_view_url}`);
 		await client.browsers.deleteByID(browser.session_id);
 	}
@@ -481,7 +485,7 @@ async function main(): Promise<void> {
 		}
 	} finally {
 		await kb.dispose();
-		await client.browsers.replays.stop(replay.replay_id, { id: browser.session_id });
+		await client.browsers.replays.stop(replay.replay_id, { id_or_name: browser.session_id });
 		console.log(`replay ready: ${replay.replay_view_url}`);
 		await client.browsers.deleteByID(browser.session_id);
 	}
