@@ -109,7 +109,7 @@ KERNEL validates bindings before writing, then fills in request order. if naviga
 
 `fill` types each value one key at a time, with short pauses between keys, so the page sees the same keyboard events a person produces. fill time grows with the length of the values and is longer for browsers outside `us-east`.
 
-`fill` sets no deadline of its own: `timeout_ms` is deprecated and ignored. bound the request with your client's timeout instead (the typescript and python sdks default to 60 seconds) and keep retries off. if your client times out, the fill stops and the field might hold part of the value. treat it like a transport error: check the page, then retry.
+`fill` sets no deadline of its own: `timeout_ms` is deprecated and ignored. bound the request with your client's timeout instead (the typescript and python sdks default to 60 seconds) and keep retries off. if your client times out, a field might hold part of the value. treat it like a transport error: check the page before retrying.
 
 ## Handle the outcome
 
@@ -119,10 +119,10 @@ the cli exits nonzero for `failed` or `unknown`, but retains the value-free resu
 | --- | --- |
 | `completed` | all fields were filled; inspect the page and decide whether to submit |
 | `failed` | inspect the per-field outcomes, fix the cause, and retry; earlier writes aren't rolled back |
-| `unknown` | check the page, then retry; at least one field's outcome can't be determined |
+| `unknown` | check the page, then retry; at least one field's outcome can't be determined. a retry can return `409` for up to a minute while the earlier attempt finishes |
 | transport error | check the page, then retry; writes may already have happened |
 
-known execution failures can return http `200` with a `failed` or `unknown` status. inspect the response body, not only the http status. each entry in `fields` identifies its request binding by zero-based `index` and reports `filled`, `failed`, `unknown`, or `not_attempted`. bindings after the first failed or unknown field are `not_attempted`.
+known execution failures can return http `200` with a `failed` or `unknown` status. inspect the response body, not only the http status. each entry in `fields` identifies its request binding by zero-based `index` and reports `filled`, `failed`, `unknown`, or `not_attempted`. bindings after the first failed or unknown field are `not_attempted`. if the whole result is lost, every field is `unknown`.
 
 `fill` doesn't click buttons, but input/change handlers can submit forms or trigger other site behavior. `completed` doesn't mean login succeeded, a form was submitted, or payment succeeded.
 
