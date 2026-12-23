@@ -228,6 +228,10 @@ Call the endpoint at a stable point in your workflow, for example right after a 
 
 The saved profile contains the same state as a profile saved when the browser is deleted: cookies, local storage and other site data, open tabs, and preferences. Data that's large or that Chromium can rebuild is left out, including caches, service worker registrations and their storage, and some large offline storage that web apps keep. That data stays in the running browser; it's only left out of the saved profile.
 
+#### Open tabs after a 1Password fill
+
+If [1Password filled a login](/vaults/1password#fill-and-submit) in the browser, the saved profile leaves out its open tabs, because Chromium stores form values with them. Cookies and site data are still saved, so your sign-ins carry over. A browser that loads the profile starts without restored tabs, so pass [`start_url`](#control-the-starting-tab) to open a specific page. This applies whether you save a running browser or delete it with `save_changes: true`.
+
 Saving doesn't attach the profile to the browser or change the browser's `save_changes` setting. Other browsers already using the profile keep the state they loaded, and new browsers get the saved state the next time they load the profile.
 
 ### Overlapping saves
@@ -252,7 +256,7 @@ A failed save never stores a partial or corrupt profile. When a `name` request c
 
 ## Control the starting tab
 
-By default, a profile restores its saved tabs. Pass `start_url` to discard those restored tabs and open a specific page when the browser starts.
+By default, a profile restores its saved tabs, if it has any. Pass `start_url` to discard those restored tabs and open a specific page when the browser starts.
 
 <CodeGroup>
 ```typescript TypeScript
