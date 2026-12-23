@@ -1,0 +1,349 @@
+---
+title: "WebMCP Access Policies"
+sidebarTitle: "Access Policies"
+description: "Give an agent a signed-in browser that can run only the WebMCP tools your user approved"
+---
+
+An access policy limits a browser to a fixed set of [WebMCP](/browsers/webmcp) tools for its whole life. Combined with an API key that names the same tools, it lets you offer an OAuth-style consent for a site that has no OAuth: your user signs in, approves specific actions, and your agent can run those actions and nothing else on the signed-in browser.
+
+This guide follows one example from start to finish. An agent reads a user's email on [purelymail.com](https://purelymail.com). The user approves reading mail, but not sending it, so the agent gets `list_folders`, `list_messages`, and `read_message`, and never gets `send_message`. The tools come from the public [kernel/xwebmcp](https://github.com/kernel/xwebmcp/tree/main/domains/purelymail.com) repository.
+
+## How the pattern works
+
+You own the end user and the consent screen. Kernel enforces what the user approved.
+
+```mermaid
+sequenceDiagram
+  participant U as End user
+  participant A as Your app
+  participant K as Kernel
+  participant G as Your agent
+  U->>A: Connect my email
+  A->>K: Sign the user in to a profile
+  A->>U: Consent screen: read mail, not send
+  U->>A: Approve
+  A->>K: Create a browser with the profile, tools, and access policy
+  A->>K: Issue a key that names the approved tools
+  A->>G: Scoped key and browser ID
+  G->>K: List and invoke approved tools
+```
+
+1. Sign the user in to the site with a [profile](/browsers/profiles).
+2. Show the user your consent screen, listing the actions your agent wants.
+3. Create a browser with that profile, the site's tools, and an access policy naming the approved tools.
+4. Issue an API key that can invoke only those tools on that browser, and give it to your agent.
+5. Read the browser's activity log to show the user what the agent did, and delete the key and browser when the user revokes access.
+
+Use one browser and one key per approval. The policy is fixed when the browser is created and the key names one browser, so a new approval or a changed approval means a new browser and a new key.
+
+## Sign the user in
+
+Save the user's sign-in to a profile before creating the policy browser. The policy browser can't be driven any other way, so it can't complete a login.
+
+The simplest path is [Managed Auth with the Hosted UI](/auth/hosted-ui). Create a connection for the site, send the user to its `hosted_url`, and wait until the connection reports `AUTHENTICATED`:
+
+<CodeGroup>
+```typescript TypeScript
+import Kernel from '@onkernel/sdk';
+
+const kernel = new Kernel();
+
+const connection = await kernel.auth.connections.create({
+  domain: 'purelymail.com',
+  profile_name: 'mail-user-4812',
+  login_url: 'https://inbox.purelymail.com/',
+});
+
+const login = await kernel.auth.connections.login(connection.id);
+console.log(`Send the user to ${login.hosted_url}`);
+```
+
+```python Python
+from kernel import Kernel
+
+kernel = Kernel()
+
+connection = kernel.auth.connections.create(
+    domain="purelymail.com",
+    profile_name="mail-user-4812",
+    login_url="https://inbox.purelymail.com/",
+)
+
+login = kernel.auth.connections.login(connection.id)
+print(f"Send the user to {login.hosted_url}")
+```
+</CodeGroup>
+
+Managed Auth can also reauthenticate the profile automatically for eligible flows when it has stored credentials. To run the login in your own automation instead, collect the password with a [Kernel-hosted vault form](/auth/fill-from-vault) and fill it in a separate browser that saves to the profile.
+
+## Create the browser
+
+After the user approves, create a browser with:
+
+- `profile`: the signed-in profile.
+- `start_url`: the page the tools run on. The policy browser can't navigate any other way, so this is how it reaches the site.
+- `custom_webmcp_tools`: a namespace and the JavaScript source of the tools. You can load more tools than the user approved, such as one bundle for every user.
+- `access_policy`: one `browsers:webmcp_invoke` statement per approved tool, as `webmcp_tools/{namespace}/{tool_name}`. Use `webmcp_tools/{namespace}/*` to approve every loaded tool.
+- `timeout_seconds`: how long the browser can stay idle, up to 72 hours. When the browser ends, create a new one with the same policy and issue a new key; the profile keeps the sign-in.
+
+These examples read the tool files from a local clone of [kernel/xwebmcp](https://github.com/kernel/xwebmcp). Each file is an expression that evaluates to an array of tools, so `[].concat(...)` combines them into one source. Review the tool code you load, and pin it to a commit: a tool runs inside the user's signed-in page.
+
+<CodeGroup>
+```typescript TypeScript
+import { readFileSync } from 'node:fs';
+
+const loaded = ['list_folders', 'list_messages', 'read_message', 'send_message'];
+const approved = ['list_folders', 'list_messages', 'read_message'];
+
+const files = loaded.map(name =>
+  readFileSync(`xwebmcp/domains/purelymail.com/${name}.js`, 'utf8'),
+);
+
+const browser = await kernel.browsers.create({
+  profile: { name: 'mail-user-4812' },
+  start_url: 'https://inbox.purelymail.com/',
+  challenge_handling: { enabled: true },
+  proxy: { mode: 'auto' },
+  timeout_seconds: 86400,
+  custom_webmcp_tools: {
+    namespace: 'purelymail.com',
+    source: `[].concat(${files.join(',\n')})`,
+  },
+  access_policy: {
+    statements: approved.map(tool => ({
+      action: 'browsers:webmcp_invoke',
+      resource: `webmcp_tools/purelymail.com/${tool}`,
+    })),
+  },
+});
+
+console.log(browser.session_id);
+console.log(browser.cdp_ws_url); // ''
+```
+
+```python Python
+from pathlib import Path
+
+loaded = ["list_folders", "list_messages", "read_message", "send_message"]
+approved = ["list_folders", "list_messages", "read_message"]
+
+files = [
+    Path(f"xwebmcp/domains/purelymail.com/{name}.js").read_text()
+    for name in loaded
+]
+
+browser = kernel.browsers.create(
+    profile={"name": "mail-user-4812"},
+    start_url="https://inbox.purelymail.com/",
+    challenge_handling={"enabled": True},
+    proxy={"mode": "auto"},
+    timeout_seconds=86400,
+    custom_webmcp_tools={
+        "namespace": "purelymail.com",
+        "source": "[].concat(" + ",\n".join(files) + ")",
+    },
+    access_policy={
+        "statements": [
+            {"action": "browsers:webmcp_invoke", "resource": f"webmcp_tools/purelymail.com/{tool}"}
+            for tool in approved
+        ],
+    },
+)
+
+print(browser.session_id)
+print(browser.cdp_ws_url)  # ''
+```
+</CodeGroup>
+
+The response echoes `access_policy`. `cdp_ws_url` and `webdriver_ws_url` are empty, and the response has no `browser_live_view_url` or `base_url`. Nobody, including your organization's admins, can connect to this browser.
+
+Kernel checks the policy when you create the browser and returns `400` if:
+
+- `access_policy` is set without `custom_webmcp_tools`.
+- A statement uses another action, carries a condition, or names another namespace.
+- A statement names a tool the source doesn't load.
+- The browser uses macOS or `start_replay`.
+
+If the tools fail to load, Kernel discards the browser and the request fails.
+
+## Issue a key for the agent
+
+Issue an API key whose policy names the approved tools on this browser, as `browsers/{id}/webmcp_tools/{namespace}/{tool_name}`. Give your agent this key and the browser ID, never your organization's key.
+
+<CodeGroup>
+```typescript TypeScript
+const agentKey = await kernel.apiKeys.create({
+  name: `mail-reader-${browser.session_id}`,
+  expires_at: new Date(Date.now() + 24 * 60 * 60 * 1000).toISOString(),
+  policy: {
+    statements: approved.map(tool => ({
+      action: 'browsers:webmcp_invoke',
+      resource: `browsers/${browser.session_id}/webmcp_tools/purelymail.com/${tool}`,
+    })),
+  },
+});
+
+console.log(agentKey.key); // Save this value now. Kernel won't show it again.
+```
+
+```python Python
+from datetime import datetime, timedelta, timezone
+
+agent_key = kernel.api_keys.create(
+    name=f"mail-reader-{browser.session_id}",
+    expires_at=datetime.now(timezone.utc) + timedelta(hours=24),
+    policy={
+        "statements": [
+            {
+                "action": "browsers:webmcp_invoke",
+                "resource": f"browsers/{browser.session_id}/webmcp_tools/purelymail.com/{tool}",
+            }
+            for tool in approved
+        ],
+    },
+)
+
+print(agent_key.key)  # Save this value now. Kernel won't show it again.
+```
+</CodeGroup>
+
+The key can list and invoke the tools it names on this one browser, and nothing else: it can't read, delete, or connect to the browser, or use any other resource. Use `browsers/{id}/webmcp_tools/{namespace}/*` to name every tool the policy allows. A key's tool path never covers a tool a page registers.
+
+The key and the browser policy both apply. A key can narrow the policy, for example to give a second agent only `list_folders`, but no key can widen it.
+
+## Call tools with the key
+
+Your agent lists and invokes tools as described in [WebMCP](/browsers/webmcp), with the scoped key. Page tools register after the page at `start_url` loads, so list again if the tools aren't there yet.
+
+<CodeGroup>
+```typescript TypeScript
+import Kernel from '@onkernel/sdk';
+
+const agent = new Kernel({ apiKey: process.env.MAIL_AGENT_KEY, maxRetries: 0 });
+const browserId = 'kw3e0fmm8ndfbs2g7k7d4tkl';
+
+const { tools } = await agent.browsers.webmcp.listTools(browserId);
+const listMessages = tools.find(tool => tool.tool.name === 'list_messages');
+if (!listMessages) throw new Error('list_messages is not registered yet');
+
+const result = await agent.browsers.webmcp.invokeTool(browserId, {
+  tool_ref: listMessages.tool_ref,
+  input: { folder: 'INBOX', unread_only: true, limit: 10 },
+  timeout_sec: 60,
+});
+console.log(result.status, result.output);
+```
+
+```python Python
+import os
+
+from kernel import Kernel
+
+agent = Kernel(api_key=os.environ["MAIL_AGENT_KEY"], max_retries=0)
+browser_id = "kw3e0fmm8ndfbs2g7k7d4tkl"
+
+snapshot = agent.browsers.webmcp.list_tools(browser_id)
+list_messages = next((tool for tool in snapshot.tools if tool.tool.name == "list_messages"), None)
+if list_messages is None:
+    raise RuntimeError("list_messages is not registered yet")
+
+result = agent.browsers.webmcp.invoke_tool(
+    browser_id,
+    tool_ref=list_messages.tool_ref,
+    input={"folder": "INBOX", "unread_only": True, "limit": 10},
+    timeout_sec=60,
+)
+print(result.status, result.output)
+```
+</CodeGroup>
+
+The listing shows `list_folders`, `list_messages`, and `read_message`. `send_message` is loaded, but the policy doesn't name it, so it isn't listed for any key.
+
+## What the browser refuses
+
+Every operation other than getting the browser, deleting it, listing and invoking its tools, and listing its activity returns `403` for every credential, including your organization's admin keys. That covers screenshots, Playwright, computer controls, process execution, files, live view, replays, updates, adding custom tools, and connecting over CDP:
+
+```json
+{
+  "code": "browser_policy_denied",
+  "message": "This browser's access policy does not allow this operation; it can only be used through the WebMCP tools its policy names"
+}
+```
+
+A tool the policy or the key doesn't name is hidden from the listing, including any tool the page registers itself. Invoking it returns `404`, the same as a tool that doesn't exist:
+
+```json
+{
+  "code": "not_found",
+  "message": "WebMCP tool not found"
+}
+```
+
+## Read the activity log
+
+Call `GET /browsers/{id_or_name}/webmcp/activity` with your organization's key to see every listing and invocation on the browser, newest first. Show it to your user so they can check what the agent did.
+
+<CodeGroup>
+```typescript TypeScript
+for await (const entry of kernel.browsers.webmcp.listActivity(browser.session_id, { limit: 20 })) {
+  console.log(entry.created_at, entry.kind, entry.tool ?? '', entry.outcome);
+}
+```
+
+```python Python
+for entry in kernel.browsers.webmcp.list_activity(browser.session_id, limit=20):
+    print(entry.created_at, entry.kind, entry.tool or "", entry.outcome)
+```
+</CodeGroup>
+
+Each entry has:
+
+| Field | Meaning |
+|-------|---------|
+| `kind` | `list` for a tool listing, `invoke` for an invocation. |
+| `tool` | The invoked tool's name. Omitted for a listing. |
+| `outcome` | `allowed`, or `blocked` for an invocation of a tool the policy or the key doesn't allow. |
+| `created_at` | When the request was made. |
+
+```json
+[
+  { "kind": "invoke", "tool": "read_message", "outcome": "allowed", "created_at": "2026-12-15T16:04:12Z" },
+  { "kind": "invoke", "tool": "list_messages", "outcome": "allowed", "created_at": "2026-12-15T16:04:09Z" },
+  { "kind": "list", "outcome": "allowed", "created_at": "2026-12-15T16:04:07Z" }
+]
+```
+
+Kernel records an invocation before it runs, so a tool never runs unrecorded. A request whose `tool_ref` matches no tool isn't recorded. The log stays readable for 30 days after you delete the browser. The scoped key can't read it.
+
+## Revoke access
+
+When your user revokes the approval, delete the key and then the browser. The agent loses access as soon as the key is deleted; deleting the browser ends the session.
+
+<CodeGroup>
+```typescript TypeScript
+await kernel.apiKeys.delete(agentKey.id);
+await kernel.browsers.deleteByID(browser.session_id);
+```
+
+```python Python
+kernel.api_keys.delete(agent_key.id)
+kernel.browsers.delete_by_id(browser.session_id)
+```
+</CodeGroup>
+
+Delete the profile, or the Managed Auth connection and its profile, too if your user is disconnecting the account rather than changing an approval.
+
+## Limits
+
+- **The policy constrains one browser, not the profile.** Your organization can still create another browser with the same profile and no policy. The policy is a guarantee about what your agent's key can do, not about your organization.
+- **The policy limits which tools run, not what a tool does.** A tool is JavaScript that runs in the signed-in page with the user's session. Review and pin the tool code you load, and approve tools whose behavior matches what your consent screen says.
+- **Sign-outs need a separate browser.** When the site signs the user out, the policy browser can't log in again, and it doesn't pick up a profile that was signed in again after it started. Sign the profile in again in a separate browser, with Managed Auth or your own login automation, then create a new browser with the policy and issue a new key.
+- **`start_url` is how the browser reaches the site.** The policy browser can't be navigated, so set `start_url` to the page your tools run on. A tool can still navigate the page as part of what it does.
+- **The policy can't change.** To approve more or fewer tools, create a new browser and key, then delete the old ones.
+- **macOS browsers and `start_replay` aren't supported** with an access policy.
+
+## API reference
+
+- [Create a browser session](https://www.kernel.sh/docs/api-reference/browsers/create-a-browser-session)
+- [List WebMCP activity on a browser with an access policy](https://www.kernel.sh/docs/api-reference/browser-webmcp/list-webmcp-activity-on-a-browser-with-an-access-policy)
+- [API key policy examples](/info/api-key-policy-examples)
