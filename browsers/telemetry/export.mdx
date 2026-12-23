@@ -4,7 +4,7 @@ sidebarTitle: "Export"
 description: "Send a session's captured events to your own observability backend over OTLP"
 ---
 
-Exporting sends the events a session captures to your own OpenTelemetry backend over OTLP/HTTP, so console output, network activity, and crashes from a browser session land next to the rest of your application's logs. Export runs alongside [streaming](/browsers/telemetry/streaming) and Kernel's 30-day [retention](/browsers/telemetry/overview#retention); it doesn't replace them.
+Exporting sends the events a session captures to your own OpenTelemetry backend over OTLP/HTTP, so console output, network activity, and crashes from a browser session land next to the rest of your application's logs. Export runs alongside [streaming](/browsers/telemetry/streaming) and Kernel's 30-day [retention](/browsers/telemetry/overview#retention); it doesn't replace them unless you [turn off Kernel storage](#export-without-kernel-storage).
 
 <Info>
 Events are exported as OTLP **logs**. Kernel appends `/v1/logs` to your endpoint and doesn't send traces or metrics, so set the destination up as a log source in your backend.
@@ -132,6 +132,52 @@ Export is bound at session creation:
 - **Capture controls export:** turning capture off on update also stops export, and turning capture back on resumes export to the same destination.
 - **No browser pools:** [browser pools](/browsers/pools) don't support export. Pool create, update, and acquire reject `telemetry.export` with a `400`.
 </Warning>
+
+## Export without Kernel storage
+
+By default, Kernel also stores the session's events for 30 days, so you can [read them](https://kernel.sh/docs/api-reference/browser-telemetry/read-telemetry-events-for-a-browser-session) after the session ends. To send events only to your own backend, set `telemetry.storage.enabled` to `false` when you create the browser:
+
+<CodeGroup>
+```typescript Typescript/Javascript
+const browser = await kernel.browsers.create({
+  telemetry: {
+    browser: {
+      network: { enabled: true },
+    },
+    storage: { enabled: false },
+    export: {
+      otlp: { destination: { name: 'honeycomb-prod' } },
+    },
+  },
+});
+```
+
+```python Python
+browser = kernel.browsers.create(
+    telemetry={
+        "browser": {
+            "network": {"enabled": True},
+        },
+        "storage": {"enabled": False},
+        "export": {
+            "otlp": {"destination": {"name": "honeycomb-prod"}},
+        },
+    },
+)
+```
+
+```bash CLI
+kernel browsers create --telemetry=network --telemetry-export-otlp honeycomb-prod --telemetry-storage off
+```
+</CodeGroup>
+
+Kernel then doesn't persist the session's events. They reach you through your destination and the live [stream](/browsers/telemetry/streaming), and reading the session's events from the API returns none. `screenshot` and `monitor` events aren't exported, so with storage off they're only available on the live stream.
+
+- **Requires a destination:** turning storage off without `telemetry.export.otlp.destination` in the same request fails with `telemetry.storage.enabled=false requires telemetry.export.otlp.destination`.
+- **Set at creation:** you can't change storage later. A `browsers update` that sends a different `telemetry.storage.enabled` value is rejected.
+- **Browser sessions only:** browser pools reject `telemetry.storage` with a `400`.
+
+Browser responses report the setting under `telemetry.storage.enabled`.
 
 ## What arrives in your backend
 
