@@ -1,12 +1,12 @@
 ---
 title: "Humanless"
-description: "Check that a browser action delivers email to a sandbox inbox."
+description: "Isolate browser workers with temporary email and TOTP identities and verify signup challenges."
 icon: "/images/integration-icons/humanless.svg"
 ---
 
-Use a Kernel browser to submit the [Humanless demo form](https://api.usehumanless.com/demo/acme). Then check delivery from your test runner. Only the sandbox address goes to the browser. Your test never logs the message or enters a verification code.
+Give each parallel worker a fresh Humanless identity. Check its lifetime and TOTP channel before allocating a browser. Use a Kernel browser to submit the [Humanless demo form](https://api.usehumanless.com/demo/acme). Then check delivery from your test runner. Only the sandbox address goes to the browser. Your test never logs the message or enters a verification code.
 
-## Check email delivery
+## Check the identity and signup challenge
 
 Set `KERNEL_API_KEY` as described in the [quickstart](/start/quickstart). Install `@onkernel/sdk` for Node.js 20+ or `kernel` and `requests` for Python.
 
@@ -35,7 +35,10 @@ async function post(path: string, body: object, key?: string) {
 
 const demo = await post('/sandbox/keys', { starter: false });
 if (!demo.sandbox || !demo.key) throw new Error('Expected a sandbox key');
-const inbox = await post('/identities', { channels: ['email'], ttl_seconds: 900 }, demo.key);
+const inbox = await post('/identities', { channels: ['email', 'totp'], ttl_seconds: 900 }, demo.key);
+
+if (inbox.status !== 'active' || !inbox.channels.includes('totp') ||
+    !(Date.parse(inbox.expires_at) > Date.now())) throw new Error('Identity unavailable');
 
 const browser = await kernel.browsers.create({ timeout_seconds: 120 });
 try {
@@ -52,10 +55,11 @@ try {
     `${base}/identities/${inbox.identity_id}/wait?channel=email&timeout=20`,
     { headers: { Authorization: `Bearer ${demo.key}` }, signal: AbortSignal.timeout(30000) },
   );
-  if (receipt.status !== 200 || (await receipt.json()).channel !== 'email') {
-    throw new Error('No email received');
+  const message = receipt.status === 200 ? await receipt.json() : null;
+  if (message?.channel !== 'email' || message.type !== 'otp') {
+    throw new Error('Expected a signup challenge');
   }
-  console.log('Email received');
+  console.log('Signup challenge received');
 } finally {
   await kernel.browsers.deleteByID(browser.session_id);
 }
@@ -63,6 +67,7 @@ try {
 
 ```python Python
 import json
+from datetime import datetime, timezone
 
 import requests
 from kernel import Kernel
@@ -77,10 +82,13 @@ if not demo.get("sandbox") or not demo.get("key"):
 headers = {"Authorization": "Bearer " + demo["key"]}
 response = requests.post(
     f"{base}/identities", headers=headers,
-    json={"channels": ["email"], "ttl_seconds": 900}, timeout=30,
+    json={"channels": ["email", "totp"], "ttl_seconds": 900}, timeout=30,
 )
 response.raise_for_status()
 inbox = response.json()
+expiry = datetime.fromisoformat(inbox["expires_at"].replace("Z", "+00:00"))
+if inbox["status"] != "active" or "totp" not in inbox["channels"] or expiry <= datetime.now(timezone.utc):
+    raise RuntimeError("Identity unavailable")
 
 browser = kernel.browsers.create(timeout_seconds=120)
 try:
@@ -99,12 +107,13 @@ try:
         f"{base}/identities/{inbox['identity_id']}/wait",
         headers=headers, params={"channel": "email", "timeout": 20}, timeout=30,
     )
-    if receipt.status_code != 200 or receipt.json().get("channel") != "email":
-        raise RuntimeError("No email received")
-    print("Email received")
+    message = receipt.json() if receipt.status_code == 200 else {}
+    if message.get("channel") != "email" or message.get("type") != "otp":
+        raise RuntimeError("Expected a signup challenge")
+    print("Signup challenge received")
 finally:
     kernel.browsers.delete_by_id(browser.session_id)
 ```
 </CodeGroup>
 
-Both examples print `Email received` on success. The inbox expires after 15 minutes. Sandbox addresses only accept mail from the demo, so use a separate test inbox for your own app.
+Both examples print `Signup challenge received` on success. You request a 15-minute identity. Keep the response in the runner because it can contain an authenticator seed. This checks TOTP provisioning only. Your app still needs to enroll the authenticator separately. Sandbox addresses only accept mail from the demo, so use a separate test inbox for your own app.
