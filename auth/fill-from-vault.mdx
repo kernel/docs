@@ -1,82 +1,55 @@
 ---
 title: "Fill from Vault"
-description: "Collect end-user credentials and inject them into browser forms while controlling the login workflow"
+description: "collect end-user credentials and fill browser forms while controlling the login workflow"
 ---
 
-import CreateCredentialVault from "/snippets/create-credential-vault.mdx";
-import AttachCredentialVault from "/snippets/attach-credential-vault.mdx";
-import CollectBrowserCredentials from "/snippets/collect-browser-credentials.mdx";
-import FillBrowserCredentials from "/snippets/fill-browser-credentials.mdx";
+Fill from Vault lets your application or agent enter stored credentials without passing secrets into code or model prompts. KERNEL stores encrypted credential items and fills the fields you select. your workflow controls navigation, mfa, submission, and recovery.
 
-Fill from Vault is an integration path where your application or agent controls the login workflow. vaults store encrypted credential items. our `fill` api call writes selected values from an item into browser fields, without exposing secrets to your application or agent. your application or agent owns navigation, field selection, submission, and recovery.
-
-start with the [end-user auth workflow cookbook](/browsers/use-vault-credentials-in-browser-agent) for an end-to-end example of secure collection, browser attachment, the `fill` operation, form submission, and cleanup.
-
-KERNEL collects credential values from the user or accepts them from a trusted backend. when invoking `fill`, your controller sends field names and selectors rather than credential values. KERNEL reads the encrypted item and returns value-free outcomes, keeping stored secrets out of agent prompts and browser-automation payloads.
-
-<Note>
-  `fill` only writes stored values into fields you select. it doesn't discover fields, navigate, submit forms, verify authentication, monitor the session, or reauthenticate. your application or agent owns each of those steps.
-</Note>
-
+for a full runnable agent prompt and the sdk/cli walkthrough, use [build an end-user auth workflow](/browsers/use-vault-credentials-in-browser-agent).
 
 ## When to use it
 
-Fill from Vault works best when:
+use Fill from Vault when:
 
-- a login or authentication prompt can appear in the middle of a workflow, in the same browser session.
-- your product needs to control the credential collection experience.
-- your application or agent already handles browser navigation and site-specific recovery.
-- you don't need KERNEL to monitor the session or reauthenticate it automatically.
-
-choose [managed auth](/auth/managed-auth) instead when you want KERNEL to run the login flow, save the authenticated state, monitor the connection, and attempt reauthentication for eligible flows.
+- a login prompt can appear during a task in the same browser session.
+- you want to choose how and when users provide credentials.
+- your agent or script handles navigation and site-specific login steps.
 
 ## How it works
 
-these examples continue in order, using hacker news as the login destination. set `KERNEL_API_KEY` in your trusted backend environment. all examples use the default project; keep the vault and browser in the same project if you select a different one.
+keep the vault and browser in the same project. `fill` requests contain field names and selectors, not credential values.
 
 <Steps>
   <Step title="Create a Vault">
-    create a [vault](/vaults/overview) for each end user or credential-sharing boundary. A vault groups the items that an attached browser session can use.
-
-    <CreateCredentialVault />
+    create a [vault](/vaults/overview) for each account or credential-sharing boundary. attached browsers can use every item in that vault.
   </Step>
   <Step title="Attach the Vault to a Browser">
-    attach the vault when you create the browser. The attachment can't change during the session and grants access to every item in that vault.
-
-    <AttachCredentialVault />
+    attach the vault when creating the browser. the attachment stays fixed for that session.
   </Step>
   <Step title="Navigate and Collect Credentials">
-    your application or agent navigates to the login page and identifies its fields before defining a [credential item](/vaults/credentials). hacker news has both login and create-account forms; the selectors in the next step target the login form. inspect the page and recheck them if it changes.
-
-    <CollectBrowserCredentials />
-
-    present the collection url only in the intended user's authenticated interface or private conversation. don't log it or open it in the agent-controlled browser. wait for the user to finish before continuing. an existing ready item may omit the collection action; reuse it or follow [credential collection](/vaults/credentials#collect-values-from-the-user) to reopen the form.
+    inspect the login fields and define a [credential item](/vaults/credentials). present hosted collection only to the intended user, outside the agent-controlled browser.
   </Step>
   <Step title="Invoke the Fill Operation">
-    retrieve the same item, require readiness and an advertised `fill` operation, then invoke [`fill`](/vaults/fill) with field names and selectors. readiness means values exist, not that the website has accepted them. your application must authorize the destination before filling.
-
-    <FillBrowserCredentials />
-
-    `completed` means the selected fields were filled, not that login succeeded. if `fill` fails, returns an uncertain outcome, or loses its response, [check the outcome](/vaults/fill#handle-the-outcome). `fill` never submits, so a retry is safe. retry only after checking the page, and never in an automatic loop.
+    verify the page's url and origin. retrieve the item, require `ready` and an advertised `fill` operation, then [fill](/vaults/fill) the selected fields. `completed` means the fields were filled, not that login succeeded.
   </Step>
   <Step title="Submit and Handle the Response">
-    after `fill` completes, your application or agent submits the login form once and verifies the site's response. `fill` doesn't perform either step. handle any additional authentication prompts before continuing the task.
-
-    delete the demo browser when finished, and delete the vault only if you created it for this demo and no longer need its credentials. see the [cookbook](/browsers/use-vault-credentials-in-browser-agent) for the complete agent handoff and cleanup guidance.
+    inspect the page, submit once if it hasn't already submitted, and verify authentication. handle additional prompts before continuing. [save the profile](/auth/stay-logged-in) right after login.
   </Step>
 </Steps>
 
+`fill` doesn't click submit, so retrying won't submit a form twice on its own. pages with input listeners or auto-submitting code boxes can still react to typed text, so check the page before retrying and never retry in an automatic loop. see [handle the outcome](/vaults/fill#handle-the-outcome) for failed or uncertain fills.
+
+if the site shows a captcha or browser verification check during login, KERNEL can handle supported checks at the browser level when you enable challenge handling; see [challenge handling and proxies](/browsers/bot-detection/challenge-handling) and [pausing for captcha solves](/browsers/telemetry/pausing-for-captcha-solves).
+
 ## Credential sources
 
-you can collect values from an end user with KERNEL-hosted collection or [copy them from an existing credential vault](/vaults/existing-credential-vault) that your trusted backend can read. if your users already log in through Managed Auth, [reuse that saved credential](/auth/fill-from-managed-auth) instead of collecting it again. each path produces a ready credential item and uses the same `fill` operation.
+you can collect values through KERNEL-hosted collection or [copy them from an existing credential vault](/vaults/existing-credential-vault) through your trusted backend. both paths produce a credential item for `fill`.
 
-if the user keeps the login in their own non-shared 1Password vault, [1Password brokered approval](/vaults/1password) is the other credential path: the user connects their 1Password account once and approves each login request in the 1Password app, and the 1Password extension fills and submits with `1pw_fill` instead of `fill`. KERNEL stores no login values.
-
-today, copying values stores an encrypted KERNEL copy. `fill` doesn't accept raw values or a third-party vault reference in its request.
+[1Password brokered approval](/vaults/1password) lets a user approve each login from their own non-shared vault. the extension fills and submits through `1pw_fill`, and KERNEL stores no login values. [passkeys](/vaults/passkeys) use dedicated operations, with KERNEL signing on its servers.
 
 ## Session state
 
-`fill` completes one part of the workflow. it doesn't monitor the resulting session or reauthenticate it later. if you want to reuse the authenticated state, create the browser with a [profile](/browsers/profiles) and save its changes after the login succeeds.
+pair Fill from Vault with a [profile](/browsers/profiles) to reuse cookies and other authenticated state. verify login and save the profile immediately. follow [stay logged in](/auth/stay-logged-in) for on-demand login, parallel workers, and scheduled refresh.
 
 ## Next steps
 
@@ -85,9 +58,9 @@ today, copying values stores an encrypted KERNEL copy. `fill` doesn't accept raw
     define fields, collect values, and update credentials without returning sensitive values.
   </Card>
   <Card title="Fill Browser Fields" icon="input-text" href="/vaults/fill">
-    map credential fields to browser inputs and handle completed, failed, or unknown outcomes.
+    map fields to browser inputs and handle completed, failed, or unknown outcomes.
   </Card>
   <Card title="Build an End-User Auth Workflow" icon="user-lock" href="/browsers/use-vault-credentials-in-browser-agent">
-    follow the complete collection and browser fill workflow with the sdk or cli.
+    run the complete agent prompt and sdk/cli walkthrough.
   </Card>
 </CardGroup>

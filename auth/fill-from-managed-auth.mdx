@@ -1,9 +1,9 @@
 ---
 title: "Fill from Managed Auth"
 description: "Reuse a credential collected through Managed Auth to fill a login form in a browser your application controls"
+noindex: true
 ---
 
-import ManagedAuthLoginForFill from "/snippets/managed-auth-login-for-fill.mdx";
 import CheckManagedAuthCredentialSaved from "/snippets/check-managed-auth-credential-saved.mdx";
 import CreateManagedAuthCredentialItem from "/snippets/create-managed-auth-credential-item.mdx";
 import ManagedAuthCredentialItemResponse from "/snippets/managed-auth-credential-item-response.mdx";
@@ -11,7 +11,11 @@ import AttachCredentialVault from "/snippets/attach-credential-vault.mdx";
 import NavigateGitHubLogin from "/snippets/navigate-github-login.mdx";
 import FillManagedAuthCredential from "/snippets/fill-managed-auth-credential.mdx";
 
-Managed Auth saves the durable fields a user enters during login, such as an email and password, as a credential. A vault credential item backed by the Managed Auth connection lets your application reuse that credential with [`fill`](/vaults/fill), even outside of a Managed Auth workflow. With `fill`, your application or agent drives the login form in its own browser session, and Kernel writes the values, without collecting the credential a second time or returning it to your application.
+<Note>
+  this page covers existing hosted login agent connections, which continue to work. for new authentication workflows, start with [Vault](/vaults/overview), [Fill from Vault](/auth/fill-from-vault), and [Profiles](/browsers/profiles). see [migrating from the hosted login agent](/auth/migrating-from-managed-auth) to update an existing workflow.
+</Note>
+
+Managed Auth saves the durable fields a user enters during login, such as an email and password, as a credential. A vault credential item backed by the Managed Auth connection lets your application reuse that credential with [`fill`](/vaults/fill), even outside of a Managed Auth workflow. With `fill`, your application or agent drives the login form in its own browser session, and KERNEL writes the values, without collecting the credential a second time or returning it to your application.
 
 The item stores no values of its own. It reads the connection's saved credential each time you read the item or invoke `fill`, so if the password changes in Managed Auth, the next `fill` uses the new one automatically.
 
@@ -25,14 +29,14 @@ Fill from Managed Auth works best when:
 
 - your users already log in through Managed Auth with the [Hosted UI](/auth/hosted-ui), the [React component](/auth/react), or the [programmatic flow](/auth/programmatic).
 - a login prompt appears in a browser session that your application or agent controls, and you want to reuse the credential Managed Auth already holds.
-- you want one credential per user, maintained by Managed Auth, instead of a second copy collected into a vault.
+- you're migrating an existing connection and want to reuse its saved credential until you collect a native Vault item.
 
-Choose [Fill from Vault](/auth/fill-from-vault) with a Kernel credential item when the credential isn't collected through Managed Auth. Choose [Managed Auth](/auth/managed-auth) on its own when you want Kernel to run the login for you.
+Use [Fill from Vault](/auth/fill-from-vault) with a native Vault credential item for new workflows. Follow [Migrating from the Hosted Login Agent](/auth/migrating-from-managed-auth) to replace the bridge when credentials rotate or the site rejects them.
 
 ## Requirements
 
-- The connection holds a Kernel credential. Managed Auth saves one by default after a successful login. A connection created with `save_credentials: false` qualifies once you link a [pre-stored credential](/auth/configuration#pre-store-credentials) to it, when creating the connection or by updating it.
-- The connection's credential is stored in Kernel. Connections backed by [1Password](/integrations/1password) keep their values in 1Password and can't back an item.
+- The existing connection holds a saved KERNEL credential. If no saved values are available, use [native Vault collection](/auth/migrating-from-managed-auth#path-1-agent-driven-login) instead.
+- The connection's credential is stored in KERNEL. Connections backed by [1Password](/integrations/1password) keep their values in 1Password and can't back an item.
 - The connection, the vault, and the browser belong to the same project.
 
 ## How it works
@@ -40,12 +44,8 @@ Choose [Fill from Vault](/auth/fill-from-vault) with a Kernel credential item wh
 These examples continue in order, using GitHub as the login destination. Set `KERNEL_API_KEY` in your trusted backend environment. All examples use the default project.
 
 <Steps>
-  <Step title="Log in through Managed Auth">
-    Create a connection and complete a login with the [Hosted UI](/auth/hosted-ui), the [React component](/auth/react), or the [programmatic flow](/auth/programmatic). Managed Auth saves the fields the user entered once the login succeeds.
-
-    <ManagedAuthLoginForFill />
-
-    Before continuing, confirm the connection holds a saved Kernel credential. The connection's `credential` field names it once it's saved:
+  <Step title="Check the existing connection">
+    Use an existing connection with a saved credential. In these examples, `auth.id` identifies that connection. The connection's `credential` field names the credential once it's saved:
 
     <CheckManagedAuthCredentialSaved />
 
@@ -56,7 +56,7 @@ These examples continue in order, using GitHub as the login destination. Set `KE
 
     <CreateManagedAuthCredentialItem />
 
-    The request returns `404` when no connection has that id, and `409` when the connection hasn't saved any credential values yet, belongs to another project, or is backed by an external provider such as 1Password. The `409` error names the condition. Fix the connection through the Managed Auth API, for example by finishing the login, then create the item again. Repeating the same request for an existing key returns the existing item.
+    The request returns `404` when no connection has that id, and `409` when the connection hasn't saved any credential values yet, belongs to another project, or is backed by an external provider such as 1Password. The `409` error names the condition. Verify the connection ID and project. If its credential can't back the item, follow [Migrating from the Hosted Login Agent](/auth/migrating-from-managed-auth) to collect a native Vault item instead. Repeating the same request for an existing key returns the existing item.
   </Step>
   <Step title="Attach the vault to a browser">
     Attach the vault when you create the browser. The attachment can't change during the session and grants access to every item in the vault.
@@ -78,7 +78,7 @@ These examples continue in order, using GitHub as the login destination. Set `KE
   <Step title="Submit and handle the response">
     After `fill` completes, your application or agent submits the login form once and verifies the site's response.
 
-    - If the site asks for an authenticator code and `state.fields` includes `totp`, navigate to that prompt and invoke `fill` again with a single `totp` binding, for example `{ "field": "totp", "selector": "#app_totp" }` on `https://github.com/sessions/two-factor/app`. Kernel generates the code at fill time.
+    - If the site asks for an authenticator code and `state.fields` includes `totp`, navigate to that prompt and invoke `fill` again with a single `totp` binding, for example `{ "field": "totp", "selector": "#app_totp" }` on `https://github.com/sessions/two-factor/app`. KERNEL generates the code at fill time.
     - Some sites submit the code as soon as it's entered, so check the page state after the fill.
     - Handle any other prompt through your own interface.
 
@@ -96,7 +96,7 @@ Field names come from the login itself, so read them from `state.fields` instead
 
 ## Item status
 
-Kernel computes the item's status each time you read it, from the connection it points at.
+KERNEL computes the item's status each time you read it, from the connection it points at.
 
 | `state.status` | `state.status_reason` | Meaning |
 | --- | --- | --- |
@@ -105,12 +105,12 @@ Kernel computes the item's status each time you read it, from the connection it 
 | `unavailable` | `connection_not_found` | The connection was deleted. |
 | `unavailable` | `external_credential` | The connection now uses an external credential provider. |
 
-An unavailable item advertises no operations. Managed Auth owns the connection and its credential, so recover through the Managed Auth API. For `no_credential` and `external_credential`, start a new login or relink a Kernel credential; once the connection holds a saved Kernel credential again, the item reads it and reports `ready` without being recreated. For `connection_not_found`, the item can't recover, because its `connection_id` is fixed: delete it and create a new item for the replacement connection.
+An unavailable item advertises no operations. Don't retry fill or start a new Managed Auth login to repair it. Follow the [lazy cutover](/auth/migrating-from-managed-auth#path-1-agent-driven-login) to replace the bridge with a native Vault item and collect credentials through the hosted form. The bridge's `connection_id` is fixed, so it can't point at a replacement connection.
 
-## How it differs from a Kernel credential item
+## How it differs from a KERNEL credential item
 
 - There's no collection form and no `collect` operation. Managed Auth collects the login.
-- The item can't be edited. Change the credential through Managed Auth, by logging in again or updating the linked [credential](/auth/configuration#credentials-and-auto-reauth), and the item picks the change up.
+- The item can't be edited. When credentials rotate or are rejected, [cut over to a native Vault item](/auth/migrating-from-managed-auth#path-1-agent-driven-login) instead of updating the legacy credential.
 - Field names and types mirror the saved credential instead of a field list you declare. `wait` doesn't apply, because the item is created ready.
 - Deleting the item leaves the connection and its credential in place. Deleting the connection or its credential makes the item unavailable.
 
@@ -124,10 +124,10 @@ An unavailable item advertises no operations. Managed Auth owns the connection a
   <Card title="Fill Browser Fields" icon="input-text" href="/vaults/fill">
     Map credential fields to browser inputs and handle completed, failed, or unknown outcomes.
   </Card>
-  <Card title="Managed Auth Credentials" icon="key" href="/auth/configuration#credentials-and-auto-reauth">
-    How Managed Auth saves credentials during login and how to update them.
+  <Card title="Migrating from the Hosted Login Agent" icon="arrows-rotate" href="/auth/migrating-from-managed-auth">
+    Replace the bridge with a native Vault item when credentials change.
   </Card>
-  <Card title="Connection Lifecycle" icon="arrows-rotate" href="/auth/connection-lifecycle">
-    Health checks, reauthentication, and recovering a connection that needs input.
+  <Card title="Stay Logged In" icon="browser" href="/auth/stay-logged-in">
+    Check login and save the Profile from your own agent or script.
   </Card>
 </CardGroup>
