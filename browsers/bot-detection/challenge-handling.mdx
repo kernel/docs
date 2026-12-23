@@ -73,6 +73,16 @@ func main() {
 ```
 </CodeGroup>
 
+## Hand off a running browser to a person
+
+If you created the browser with challenge handling enabled, you can turn it off for a manual handoff in [live view](/browsers/live-view). On macOS, you can change this setting even if you created the browser with challenge handling off.
+
+1. Save any unsent form data. Reloading can discard it.
+2. Send `PATCH /browsers/{id_or_name}` with `{"challenge_handling_enabled": false}` and wait for a successful response. This immediately blocks new solve requests. Work already in progress can still finish.
+3. Reload the page before handing over control. The update doesn't reload it for you. Reloading clears any solver messages and handlers left on the current page.
+
+To resume automation, send the same request with `{"challenge_handling_enabled": true}`. The reCAPTCHA v2 and Enterprise grid solver can resume without a reload. After the update succeeds, reload the page to start all eligible handlers.
+
 ## Bring your own proxy or challenge tooling
 
 Anti-detection is the platform default, so you can freely mix in your own networking or challenge tooling. Common patterns:
