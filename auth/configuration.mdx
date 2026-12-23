@@ -6,7 +6,7 @@ noindex: true
 ---
 
 <Note>
-  the information on this page is no longer up-to-date. for new authentication workflows, start with [Vault](/vaults/overview), [Fill from Vault](/auth/fill-from-vault), and [Profiles](/browsers/profiles). see [migrating from the hosted login agent](/auth/migrating-from-managed-auth) to update an existing workflow.
+  this page covers existing hosted login agent connections, which continue to work. for new authentication workflows, start with [Vault](/vaults/overview), [Fill from Vault](/auth/fill-from-vault), and [Profiles](/browsers/profiles). see [migrating from the hosted login agent](/auth/migrating-from-managed-auth) to update an existing workflow.
 </Note>
 
 Managed Auth connections use the same configuration whether you collect credentials through the [Hosted UI](/auth/hosted-ui), the [React component](/auth/react), or the [programmatic flow](/auth/programmatic). These options apply to the initial login, every background health check, and each automatic reauthentication attempt.
@@ -962,6 +962,106 @@ _ = login
 </CodeGroup>
 
 Managed auth recordings are subject to the same retention rules as other session replay recordings. Each managed auth session row stores its own `replay_id` for the recording captured during that session.
+
+## Export browser telemetry
+
+Managed auth logins run in a browser too, so they can export telemetry to [OTLP destinations](/browsers/telemetry/export) the same way. Set `browser.telemetry` with an `export` block when you create or update a connection, or on a single login, using the same shape as browser create:
+
+<CodeGroup>
+```typescript Typescript/Javascript
+const auth = await kernel.auth.connections.create({
+  domain: 'example.com',
+  profile_name: 'my-profile',
+  browser: {
+    telemetry: {
+      browser: {
+        console: { enabled: true },
+        network: { enabled: true },
+      },
+      export: {
+        otlp: { destination: { name: 'honeycomb-prod' } },
+      },
+    },
+  },
+});
+```
+
+```python Python
+auth = kernel.auth.connections.create(
+    domain="example.com",
+    profile_name="my-profile",
+    browser={
+        "telemetry": {
+            "browser": {
+                "console": {"enabled": True},
+                "network": {"enabled": True},
+            },
+            "export": {
+                "otlp": {"destination": {"name": "honeycomb-prod"}},
+            },
+        },
+    },
+)
+```
+
+```bash CLI
+kernel auth connections create \
+  --domain example.com \
+  --profile-name my-profile \
+  --telemetry=console,network \
+  --telemetry-export-otlp honeycomb-prod
+```
+</CodeGroup>
+
+A `browser.telemetry` block on update or login replaces the connection's stored telemetry config instead of merging into it, so include the categories you want captured along with the export block. On login, the block applies to that login only, and the connection keeps its stored config:
+
+<CodeGroup>
+```typescript Typescript/Javascript
+const login = await kernel.auth.connections.login(auth.id, {
+  browser: {
+    telemetry: {
+      browser: {
+        console: { enabled: true },
+        network: { enabled: true },
+      },
+      export: {
+        otlp: { destination: { name: 'honeycomb-prod' } },
+      },
+    },
+  },
+});
+```
+
+```python Python
+login = kernel.auth.connections.login(
+    auth.id,
+    browser={
+        "telemetry": {
+            "browser": {
+                "console": {"enabled": True},
+                "network": {"enabled": True},
+            },
+            "export": {
+                "otlp": {"destination": {"name": "honeycomb-prod"}},
+            },
+        },
+    },
+)
+```
+
+```bash CLI
+kernel auth connections login <connection-id> \
+  --telemetry=console,network --telemetry-export-otlp honeycomb-prod
+```
+</CodeGroup>
+
+In the CLI:
+
+- `kernel auth connections update` takes the same flags as `login`.
+- On connection create, passing a destination implies `--telemetry=all` if you omit `--telemetry`.
+- When selecting a destination on update or login, you must pass `--telemetry` in the same command, even if the connection already has capture enabled. This keeps the CLI from replacing your category selection with the default set.
+
+Kernel stores the resolved destination ID on the connection, so renaming the destination later doesn't change where the connection's logins export.
 
 ## Post-login URL
 
