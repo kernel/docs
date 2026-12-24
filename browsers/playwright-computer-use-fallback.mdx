@@ -50,8 +50,12 @@ If you use a different agent harness, the same concepts apply. If your setup doe
 
 ## Setup
 
+The scripts are ES modules, and `@earendil-works/pi-agent-core` must match the version `@onkernel/browser-loop` uses (0.83.0 for `@onkernel/browser-loop` 0.12):
+
 ```bash
-npm install @onkernel/browser-loop @onkernel/sdk @earendil-works/pi-agent-core tsx
+npm init -y
+npm pkg set type=module
+npm install @onkernel/browser-loop @onkernel/sdk @earendil-works/pi-agent-core@0.83.0 tsx
 ```
 
 Every script needs a `KERNEL_API_KEY` and a provider key for whichever model `LOOP_MODEL` points at (`anthropic:claude-sonnet-5` by default, so `ANTHROPIC_API_KEY`):
@@ -154,7 +158,10 @@ async function main(): Promise<void> {
 	requireLoopEnvApiKeyForModel(MODEL);
 
 	const client = new KERNEL({ apiKey: kernelApiKey });
-	const browser = await client.browsers.create({ stealth: true });
+	const browser = await client.browsers.create({
+		challenge_handling: { enabled: true },
+		proxy: { mode: "auto" },
+	});
 	const replay = await client.browsers.replays.start(browser.session_id);
 	console.log(`recording started: ${replay.replay_view_url}`);
 	const kb = attach({ client, browser });
@@ -231,7 +238,7 @@ async function main(): Promise<void> {
 		}
 	} finally {
 		await kb.dispose();
-		await client.browsers.replays.stop(replay.replay_id, { id: browser.session_id });
+		await client.browsers.replays.stop(replay.replay_id, { id_or_name: browser.session_id });
 		console.log(`replay ready: ${replay.replay_view_url}`);
 		await client.browsers.deleteByID(browser.session_id);
 	}
@@ -300,7 +307,10 @@ async function main(): Promise<void> {
 	requireLoopEnvApiKeyForModel(MODEL);
 
 	const client = new KERNEL({ apiKey: kernelApiKey });
-	const browser = await client.browsers.create({ stealth: true });
+	const browser = await client.browsers.create({
+		challenge_handling: { enabled: true },
+		proxy: { mode: "auto" },
+	});
 	const replay = await client.browsers.replays.start(browser.session_id);
 	console.log(`recording started: ${replay.replay_view_url}`);
 	const kb = attach({ client, browser });
@@ -363,7 +373,7 @@ async function main(): Promise<void> {
 		}
 	} finally {
 		await kb.dispose();
-		await client.browsers.replays.stop(replay.replay_id, { id: browser.session_id });
+		await client.browsers.replays.stop(replay.replay_id, { id_or_name: browser.session_id });
 		console.log(`replay ready: ${replay.replay_view_url}`);
 		await client.browsers.deleteByID(browser.session_id);
 	}
@@ -432,7 +442,10 @@ async function main(): Promise<void> {
 	requireLoopEnvApiKeyForModel(MODEL);
 
 	const client = new KERNEL({ apiKey: kernelApiKey });
-	const browser = await client.browsers.create({ stealth: true });
+	const browser = await client.browsers.create({
+		challenge_handling: { enabled: true },
+		proxy: { mode: "auto" },
+	});
 	const replay = await client.browsers.replays.start(browser.session_id);
 	console.log(`recording started: ${replay.replay_view_url}`);
 	const kb = attach({ client, browser });
@@ -472,7 +485,7 @@ async function main(): Promise<void> {
 		}
 	} finally {
 		await kb.dispose();
-		await client.browsers.replays.stop(replay.replay_id, { id: browser.session_id });
+		await client.browsers.replays.stop(replay.replay_id, { id_or_name: browser.session_id });
 		console.log(`replay ready: ${replay.replay_view_url}`);
 		await client.browsers.deleteByID(browser.session_id);
 	}
@@ -502,5 +515,5 @@ As a starting rule, reach for **Per-Tool Limit** first, even if it costs you one
 - [Computer Controls](/browsers/computer-controls) — the OS-level API that computer-use tools drive
 - [Computer Use overview](/integrations/computer-use/overview) — running computer-use models on KERNEL more generally
 - [Replays](/browsers/replays) — record a session end to end
-- [Stealth mode](/browsers/bot-detection/stealth) — reduce how often a page notices the automation in the first place
+- [challenge handling and proxies](/browsers/bot-detection/challenge-handling) — reduce how often a page notices the automation in the first place
 - [Pausing for Captcha Solves](/browsers/telemetry/pausing-for-captcha-solves) — holding an agent mid-run on captcha telemetry instead of toolset handoffs

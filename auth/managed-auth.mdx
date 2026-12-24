@@ -2,7 +2,12 @@
 title: "Managed Auth"
 sidebarTitle: "Overview"
 description: "Handle website login, reuse session state, and recover eligible connections automatically"
+noindex: true
 ---
+
+<Note>
+  this page covers existing hosted login agent connections, which continue to work. for new authentication workflows, start with [Vault](/vaults/overview), [Fill from Vault](/auth/fill-from-vault), and [Profiles](/browsers/profiles). see [migrating from the hosted login agent](/auth/migrating-from-managed-auth) to update an existing workflow.
+</Note>
 
 managed auth handles website login and saves authenticated state to a reusable browser profile for your agents. KERNEL monitors the connection and can attempt automatic reauthentication for eligible flows that can complete without human input.
 
@@ -131,7 +136,8 @@ if authenticated {
 ```typescript TypeScript
 const browser = await kernel.browsers.create({
   profile: { name: 'netflix-user-123' },
-  stealth: true,
+  challenge_handling: { enabled: true },
+  proxy: { mode: 'auto' },
 });
 
 // Navigate with the saved authentication state
@@ -141,7 +147,8 @@ await page.goto('https://netflix.com');
 ```python Python
 browser = await kernel.browsers.create(
     profile={"name": "netflix-user-123"},
-    stealth=True,
+    challenge_handling={"enabled": True},
+    proxy={"mode": "auto"},
 )
 
 # Navigate with the saved authentication state
@@ -153,7 +160,12 @@ browser, err := client.Browsers.New(ctx, kernel.BrowserNewParams{
 	Profile: shared.BrowserProfileParam{
 		Name: kernel.String("netflix-user-123"),
 	},
-	Stealth: kernel.Bool(true),
+	ChallengeHandling: kernel.BrowserChallengeHandlingParam{
+		Enabled: true,
+	},
+	Proxy: kernel.BrowserProxyConfigParam{
+		Mode: kernel.BrowserProxyModeAuto,
+	},
 })
 if err != nil {
 	panic(err)

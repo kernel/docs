@@ -19,6 +19,7 @@ The header is set on every branded proxy-layer error response, including WebSock
 | `destination_route_unavailable` | The destination matches a per-host proxy route, but that route's proxy is unavailable, for example because it was deleted. Kernel does not fall back to the session proxy or a direct connection. | No. Routes cannot be changed on a running browser, so create a new browser whose route uses an available proxy, or a new browser without the route. If the route's proxy still exists, contact support with the error code. |
 | `proxy_unavailable` | A failure inside Kernel's own proxy layer, not your automation or the destination. | Yes |
 | `origin_response_incomplete` | The connection closed or stopped responding before Kernel received response headers. | Only if safe. The destination may have received the request, so retry only when repeating the action cannot cause duplicate changes. |
+| `origin_stream_reset` | The proxy reached the destination, but the HTTP/2 stream ended with a reset or stream error before response headers arrived. | Only if safe. The destination may have received the request, so retry only when repeating the action cannot cause duplicate changes. If this persists on a site, try a different proxy or exit IP and clear site cookies. |
 | `provider_rejected` | The upstream proxy provider rejected the request before the destination connection was established. | No. Try a different proxy or proxy type, and check the credentials on a [custom proxy](/proxies/custom). |
 | `provider_blacklisted` | The upstream proxy provider blocks this destination. | No. Try a different proxy or proxy type, or disable the proxy for this destination. |
 | `destination_blocked` | Kernel policy blocks connections to internal and private addresses. | No. Use a public destination address. |
@@ -53,9 +54,9 @@ async function navigate(page, url, attempts = 3) {
 }
 ```
 
-`origin_response_incomplete` is deliberately absent from that set. The destination may have already acted on the request, so retrying it automatically can duplicate a submission.
+`origin_response_incomplete` and `origin_stream_reset` are deliberately absent from that set. The destination may have already acted on the request, so retrying automatically can duplicate a submission, and persistent stream resets on the same route usually require a different proxy or exit IP rather than retrying.
 
-If the connection drops after response headers reach the browser, you may get a truncated response or a browser network error. Kernel can't change the status or add `X-Kernel-Proxy-Error` at that point.
+If the connection drops or a stream resets after response headers reach the browser, you may get a truncated response or a browser network error. Kernel can't change the status or add `X-Kernel-Proxy-Error` at that point.
 
 ## Observing proxy errors after the fact
 

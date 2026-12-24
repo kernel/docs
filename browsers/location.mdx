@@ -3,7 +3,7 @@ title: "Browser Location"
 description: "Set a browser session's timezone and locale, or use the defaults for its region"
 ---
 
-Each browser session has one timezone and one formatting locale. By default, both come from the [region](/browsers/regions) the browser runs in, for example `America/New_York` and `en-US` for a browser in `us-east`. Set either field to override it for the session.
+Each browser session has one timezone and one formatting locale. With direct egress, the defaults come from the [region](/browsers/regions) the browser runs in, for example `America/New_York` and `en-US` for a browser in `us-east`. With a Kernel-managed proxy or the default stealth proxy, the defaults can follow the proxy's location instead. Check `location` in the response for the values in use. Set either field to override it for the session.
 
 The setting applies across browser contexts, pages, frames, workers, `Intl`, `navigator.language`, `navigator.languages`, and future `Accept-Language` headers. Updating it doesn't restart Chromium or reload pages.
 
@@ -13,7 +13,7 @@ Location controls timezone and language behavior. It doesn't set geolocation coo
 
 ## Set location when creating a browser
 
-Set either field independently. An omitted field uses the default for the browser's region.
+Set either field independently.
 
 <CodeGroup>
 ```typescript TypeScript
@@ -61,7 +61,7 @@ await kernel.browsers.update(browser.session_id, {
   },
 });
 
-// Set a field to null to go back to the default for the browser's region.
+// Set a field to null to clear its override.
 await kernel.browsers.update(browser.session_id, {
   location: { timezone: null },
 });
@@ -77,7 +77,7 @@ kernel.browsers.update(
     },
 )
 
-# Set a field to None to go back to the default for the browser's region.
+# Set a field to None to clear its override.
 kernel.browsers.update(
     browser.session_id,
     location={"timezone": None},
@@ -87,7 +87,7 @@ kernel.browsers.update(
 
 ## Read effective location
 
-Browser responses include the timezone and locale the browser is using, and whether each one is your override or the region's default:
+Browser responses include the effective timezone and locale and their sources. This example shows a timezone override and the region's default locale:
 
 ```json
 {
@@ -107,5 +107,5 @@ Browser responses include the timezone and locale the browser is using, and whet
 - Date and number formatters a page already created keep their original settings. Create a new one, such as `new Intl.DateTimeFormat()`, to use the new values.
 - Requests already in progress keep their original language. Later requests use the new one.
 - A timezone or locale you set yourself through Playwright or Puppeteer, such as Playwright's `timezoneId`, takes precedence on the pages it applies to.
-- The location lasts for the browser session. Profiles don't save it. [Managed Auth](/auth/configuration#browser-locale) browsers take their locale from the connection instead.
+- the location lasts for the browser session. profiles don't save it.
 - A pooled browser you release with `reuse: true` keeps its location for the next acquirer, just as it keeps cookies and open tabs. Release it with `reuse: false` to get a fresh browser instead.

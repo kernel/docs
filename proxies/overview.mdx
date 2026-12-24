@@ -17,13 +17,13 @@ Kernel supports four types of proxies:
 ISP balances speed, stability, and bot detection avoidance, with country targeting in the United States (`US`), Singapore (`SG`), the United Kingdom (`GB`), France (`FR`), and Germany (`DE`). Kernel recommends using the first option in the list that works for your use case.
 
 <Note>
-Kernel-provided proxies are metered and limited to 5GB on Hobbyist plans and 20GB on Start-Up [plans](/info/pricing). On Enterprise, your order form sets proxy pricing. On every plan, proxy use is subject to the fair use rules and restricted destinations in our [Acceptable Use Policy](/acceptable-use#proxy-fair-use). Upstream providers restrict some destinations. Residential proxies can [route through a compatible alternative](/proxies/residential#routing-and-ip-behavior), but access isn't guaranteed and our acceptable-use restrictions still apply.
+KERNEL-provided proxies are metered and limited to 5GB on hobbyist plans and 20GB on start-up [plans](/info/pricing). on enterprise, your order form sets proxy pricing. on every plan, proxy use is subject to the fair use rules and restricted destinations in our [acceptable use policy](/acceptable-use#proxy-fair-use). upstream providers restrict some destinations. residential proxies can [route through a compatible alternative](/proxies/residential#ip-consistency), but access isn't guaranteed and our acceptable-use restrictions still apply.
 </Note>
 
 <Info>
-ISP proxies normally reuse the same **primary exit IP** across browser sessions, which is useful for [managed auth](/auth/managed-auth) health checks. A connection can use a different IP during [backup endpoint failover](/proxies/isp#backup-endpoint-failover). If every request to a site must come from an allowlisted IP, use a [custom proxy](/proxies/custom) with known egress IPs instead.
+isp proxies normally reuse the same **primary exit ip** across browser sessions, which helps a website recognize returning browsers that reuse a [profile](/browsers/profiles). a connection can use a different ip during [backup endpoint failover](/proxies/isp#backup-endpoint-failover). if every request to a site must come from an allowlisted ip, use a [custom proxy](/proxies/custom) with known egress ips instead.
 
-Residential and mobile proxy exit IPs may change per connection — see [Residential routing and IP behavior](/proxies/residential#ip-consistency) and [Mobile Proxies](/proxies/mobile) for details.
+residential and mobile proxy exit ips may change per connection: see [residential routing and ip behavior](/proxies/residential#ip-consistency) and [mobile proxies](/proxies/mobile) for details.
 </Info>
 
 ## Create a proxy
@@ -31,7 +31,7 @@ Residential and mobile proxy exit IPs may change per connection — see [Residen
 Create a proxy configuration from the types above that can be reused across browser sessions:
 
 <Info>
-KERNEL automatically deletes proxy configurations that haven't been used for 14 days when your organization has more than 100 active configurations. Configurations attached to sessions, pools, instances, or managed auth connections are retained.
+KERNEL automatically deletes proxy configurations that haven't been used for 14 days when your organization has more than 100 active configurations. configurations attached to sessions, pools, or instances are retained.
 </Info>
 
 <CodeGroup>
@@ -350,7 +350,7 @@ Bypass hosts is available on Start-Up and Enterprise plans.
 
 ## Update a browser's proxy
 
-You can hot-swap the proxy on a running browser session without restarting it. This updates the proxy configuration immediately — all subsequent network requests from the browser will use the new proxy.
+You can hot-swap the proxy on a running browser session without restarting it.
 
 <Warning>
 The browser's network is momentarily disconnected during a proxy hot swap. Any in-flight requests may fail.
@@ -492,37 +492,34 @@ func main() {
 ```
 </CodeGroup>
 
-The update is synchronous — when the call returns, the proxy swap is fully applied and all new browser traffic routes through the updated proxy. The swap typically completes in 2–3 seconds.
-
 <Info>
 If you swap the proxy on a browser acquired from a browser pool, the browser will be reset back to the browser pool's default proxy configuration when it is released. Releasing the browser will be delayed by the swap duration (~2-3 seconds) while the proxy is restored to the browser pool default.
 </Info>
 
 ### Bring your own proxy
 
-Attach a custom `proxy_id` to any browser — stealth or non-stealth — and Kernel's anti-detection config still applies. For full anti-detection without the managed proxy or CAPTCHA solver, launch a non-stealth browser with your own `proxy_id`:
+Select a custom proxy by `proxy.id` or `proxy.name`, and Kernel's anti-detection defaults still apply. Challenge handling is off unless you enable it separately.
 
 If your custom proxy performs TLS interception, provide its CA bundle when creating the proxy. See [MITM TLS](/proxies/custom#mitm-tls) for configuration details.
 
 <CodeGroup>
 ```typescript Typescript/Javascript
 const browser = await kernel.browsers.create({
-  stealth: false,
-  proxy_id: myProxy.id,
+  proxy: { id: myProxy.id },
 });
 ```
 
 ```python Python
 browser = kernel.browsers.create(
-    stealth=False,
-    proxy_id=my_proxy.id,
+    proxy={"id": my_proxy.id},
 )
 ```
 
 ```go Go
 browser, err := client.Browsers.New(ctx, kernel.BrowserNewParams{
-	Stealth: kernel.Bool(false),
-	ProxyID: kernel.String(myProxy.ID),
+	Proxy: kernel.BrowserProxyConfigParam{
+		ID: kernel.String(myProxy.ID),
+	},
 })
 if err != nil {
 	panic(err)
@@ -531,27 +528,29 @@ _ = browser
 ```
 </CodeGroup>
 
-### Disable default proxy on stealth browsers
+### Route a browser directly
 
-[Stealth browsers](/browsers/bot-detection/stealth) are automatically assigned a proxy. To disable this on a running stealth browser and route traffic directly, set `disable_default_proxy` to `true`:
+To route a browser directly while keeping challenge handling on, set `proxy.mode` to `direct`:
 
 <CodeGroup>
 ```typescript Typescript/Javascript
 await kernel.browsers.update(browser.session_id, {
-  disable_default_proxy: true,
+  proxy: { mode: 'direct' },
 });
 ```
 
 ```python Python
 kernel.browsers.update(
     browser.session_id,
-    disable_default_proxy=True,
+    proxy={"mode": "direct"},
 )
 ```
 
 ```go Go
 if _, err := client.Browsers.Update(ctx, browser.SessionID, kernel.BrowserUpdateParams{
-	DisableDefaultProxy: kernel.Bool(true),
+	Proxy: kernel.BrowserProxyConfigParam{
+		Mode: kernel.BrowserProxyModeDirect,
+	},
 }); err != nil {
 	panic(err)
 }
@@ -559,7 +558,7 @@ if _, err := client.Browsers.Update(ctx, browser.SessionID, kernel.BrowserUpdate
 </CodeGroup>
 
 <Info>
-`disable_default_proxy` can only be used with stealth browsers and cannot be combined with `proxy_id`.
+Changing `proxy` doesn't turn challenge handling on or off.
 </Info>
 
 ## Delete a proxy

@@ -303,9 +303,9 @@ if err := client.Projects.Delete(ctx, "proj_abc123"); err != nil {
 
 ## Concurrency limits
 
-Kernel caps how many browsers can run at once, at two levels. A single limit covers both on-demand browsers (`browsers.create()`) and [browser pools](/browsers/pools) — standalone sessions and pool capacity count against the same cap.
+On-demand browsers (`browsers.create()`) and the full capacity of your [browser pools](/browsers/pools) count toward the same concurrency limits.
 
-- **Organization limit** — the total concurrent browsers allowed across your whole organization, determined by your plan. See [concurrency and limits](/browsers/concurrency-and-limits#concurrency) for each plan's limit. Every browser session and every browser in a browser pool counts against it.
+- **Organization limit** — your [plan's concurrency limit](/browsers/concurrency-and-limits#concurrency) plus any [scaling packs](/info/scaling-packs).
 - **Per-project limits** — optional caps on individual projects, so one team or environment can't consume the entire org limit.
 
 Per-project caps come from two places:
@@ -317,9 +317,9 @@ A project's effective cap resolves in this order:
 
 1. The project's explicit override, if set.
 2. Otherwise, the organization's default project cap, if set.
-3. Otherwise, no per-project cap — only the organization limit applies.
+3. Otherwise, there's no per-project cap.
 
-A per-project cap never lets a project exceed your organization's concurrency limit.
+Your organization's limit and any [regional concurrency caps](/browsers/regions#what-stays-global) still apply.
 
 Concurrency limits control how many browsers can run at once. To control monthly usage cost instead, see [Spending Caps](/info/spending-caps).
 
@@ -330,7 +330,7 @@ Concurrency limits control how many browsers can run at once. To control monthly
 | `GET` | `/org/projects/{id}/limits` | Get a single project's limit overrides |
 | `PATCH` | `/org/projects/{id}/limits` | Set a single project's limit overrides (send `0` to clear a cap) |
 
-The `GET` and `PATCH` responses include `concurrent_sessions_used` and `concurrent_sessions_available`. Usage includes active on-demand browser sessions and browser pool reservations. `concurrent_sessions_available` is the effective organization limit minus current usage, floored at zero. Both fields are `null` when current usage can't be read.
+The `GET` and `PATCH` responses for `/org/limits` include `concurrent_sessions_used` and `concurrent_sessions_available`. Usage includes active on-demand browser sessions and browser pool reservations. `concurrent_sessions_available` is the effective organization limit minus current usage, floored at zero. Both fields are `null` when current usage can't be read.
 
 <Info>
   `max_pooled_sessions` is deprecated. Pooled browsers now count toward `max_concurrent_sessions`, and requests that set `max_pooled_sessions` return a `400`.

@@ -1,0 +1,325 @@
+---
+title: "Add Payments to Your Agent"
+sidebarTitle: "Add Payments to Your Agent"
+description: "wire payments into an existing browser agent: roles, safety rules, hosted actions, purchase verification, and outcome checks"
+---
+
+add payments to your existing browser agent without passing card numbers or cvc
+through your application's code or model context. connect a wallet once, then
+verify and approve each purchase before completing checkout.
+
+## Before you start
+
+- have an existing browser agent. this guide adds payment handling, not navigation or reasoning.
+- choose a payment source in [choose how to pay](/payments/payment-options), then follow its page for the code in step 4.
+- install a KERNEL sdk with the `vaults` resource. set `KERNEL_API_KEY` and `KERNEL_PROJECT_ID` in your controller.
+- use a low-value checkout you control. paying with the user's own card is live-only, and `fill` writes only on the origin of the purchase's `merchant_url`, so you need the top-level checkout page's url and verified field selectors for the card inputs. link by stripe is live-only and requires an https merchant origin. on stripe checkouts that support link pay tokens, KERNEL fills the payment without field selectors; elsewhere you need verified field selectors for the virtual card. agentcard requires a [native processor adapter](/payments/wallet-providers/overview#checkout-and-processor-coverage); the processor doesn't need to be stripe.
+- for agentcard, set `AGENTCARD_MODE` in your controller and verify it against the credential's mode. customer-owned configs expose `test_mode` (`true` means sandbox); for KERNEL-managed credentials, confirm the deployment's mode. stop if the mode is unknown or mismatched.
+- identify how you'll read the merchant's trusted order record. you need it to confirm a matching paid order. deterministic checkout data can verify purchase details before submission, but without the order record afterward, the result remains indeterminate.
+
+use KERNEL-managed credentials by default. optional client setup belongs in your
+controller: see [link](/payments/wallet-providers/stripe-link#bring-your-own-link-oauth-client)
+or [agentcard](/payments/wallet-providers/agentcard#bring-your-own-agentcard-oauth-client).
+
+### Roles and resources
+
+- **controller:** your trusted application code. it calls KERNEL, verifies purchases, authorizes field bindings, presents user actions, and observes payment state.
+- **agent:** your browser automation. it proposes purchase details and selectors, then completes the approved checkout.
+- **user:** the person who connects a payment method, confirms the purchase, and completes provider approval.
+
+a **vault** groups KERNEL items. a **wallet item** represents a provider connection;
+a **card item** references that wallet in the same vault and tracks payment input
+and authorization state. neither item is the user's underlying wallet or card.
+
+### Shared safety rules
+
+<Warning>
+  - keep wallet enrollment and provider approval outside the agent and its browser. never put action urls, oauth codes, provider responses, api keys, or browser connection urls in model context.
+  - independently verify purchase details in your controller before creating, updating, or authorizing a card item. user confirmation alone doesn't validate an agent's proposal.
+  - submit checkout once through the merchant's normal form. don't retry submission or fall back from `fill` to aliases after failure or uncertainty. `fill` never submits, so a retry is safe. retry only after checking the page, and never in an automatic loop.
+  - report success only after the merchant's trusted order record confirms the matching paid order. a timeout, missing event, or browser deletion doesn't cancel a payment.
+</Warning>
+
+## One-time setup
+
+### 1. Create a vault
+
+scope the client and vault to the project that will own the browser session.
+these clients disable automatic sdk retries.
+
+<CodeGroup>
+
+```typescript TypeScript
+import Kernel from "@onkernel/sdk";
+
+const projectID = process.env.KERNEL_PROJECT_ID;
+if (!projectID) throw new Error("set KERNEL_PROJECT_ID");
+
+const kernel = new Kernel({ projectID, maxRetries: 0 });
+const vault = await kernel.vaults.upsert({ name: "user-12345" });
+```
+
+```python Python
+import os
+
+from kernel import Kernel
+
+kernel = Kernel(
+    project_id=os.environ["KERNEL_PROJECT_ID"],
+    max_retries=0,
+)
+vault = kernel.vaults.upsert(name="user-12345")
+```
+
+```bash CLI
+kernel vaults create --name user-12345
+```
+
+</CodeGroup>
+
+`vaults.upsert` creates the vault or retrieves one with the same name. vault names
+are immutable within the project.
+
+### 2. Connect a wallet
+
+allow at most one wallet item per provider in a vault. list the vault's items and
+group wallets by `spec.provider` before rendering your payment settings:
+
+| existing wallet for the provider | ui behavior                                                                                            |
+| -------------------------------- | ------------------------------------------------------------------------------------------------------ |
+| none                             | show the option to connect that provider                                                               |
+| `pending_authorization`          | hide the add option and resume the existing hosted action                                              |
+| `connected`                      | hide the add option, show the provider as connected, and reuse the existing wallet                     |
+| any other state                  | hide the add option and show the existing state; recover it or use an explicit remove-and-replace flow |
+
+recheck in your controller immediately before creating a wallet. the api makes
+item keys unique, not providers, so a different key can create a duplicate wallet.
+deleting a wallet invalidates its dependent card items; use an explicit
+remove-and-replace flow instead of adding a second wallet.
+
+1. let the user select a provider that doesn't already have a wallet in the vault.
+2. create the wallet item through your controller, following the [user's card setup](/payments/users-card/pay-with-card#connect-a-card), [link setup](/payments/wallet-providers/stripe-link), or [agentcard setup](/payments/wallet-providers/agentcard).
+3. present the returned action using the authenticated flow below. the user connects or enrolls their real payment method with the provider. a KERNEL wallet is `connected` as soon as you create it and returns no action; invoke [`add_payment_method`](/payments/users-card/pay-with-card#connect-a-card) and present the payment method's `card_enrollment` action instead.
+4. wait for the wallet's status to become `connected` before preparing a purchase. for a KERNEL wallet, wait until the card's payment method is `active` and eligible to pay.
+
+### Present hosted actions in your application
+
+provider action urls are bearer-like handoffs to enrollment or approval. route
+them through your controller:
+
+1. your controller retrieves the item and keeps the raw action url out of logs, analytics, and model context.
+2. store the action server-side under an opaque id bound to the authenticated user, vault id, item key, and action name.
+3. render a link to your own authenticated action endpoint. before redirecting, verify the session owns that binding and the item still returns the same action.
+4. send the redirect with `Cache-Control: no-store` and `Referrer-Policy: no-referrer`.
+5. apply a short application ttl capped by `item.expires_at` or `state.authorization.expires_at` when present. invalidate the record immediately when the action changes, disappears, or reaches a terminal state.
+
+the `presentProviderAction` functions on the payment source pages represent this
+application-owned flow. the checkout agent and its browser must never receive
+the raw provider url.
+
+## For each purchase
+
+<a id="3-attach-the-vault-to-the-browser" />
+
+### 1. Attach the vault to a browser
+
+vault attachments are fixed at browser creation. use the same project-scoped client that created the vault.
+
+<CodeGroup>
+
+```typescript TypeScript
+const browser = await kernel.browsers.create({
+  vaults: [{ id: vault.id }],
+  headless: false,
+  timeout_seconds: 1800,
+});
+
+if (!browser.browser_live_view_url) {
+  throw new Error("headful browser did not return a live view url");
+}
+await presentLiveView({
+  userID: authenticatedUser.id,
+  sessionID: browser.session_id,
+  url: browser.browser_live_view_url,
+});
+```
+
+```python Python
+browser = kernel.browsers.create(
+    vaults=[{"id": vault.id}],
+    headless=False,
+    timeout_seconds=1800,
+)
+
+if browser.browser_live_view_url is None:
+    raise RuntimeError("headful browser did not return a live view url")
+present_live_view(
+    user_id=authenticated_user.id,
+    session_id=browser.session_id,
+    url=browser.browser_live_view_url,
+)
+```
+
+```bash CLI
+kernel browsers create --vault user-12345 -o json
+```
+
+</CodeGroup>
+
+<Tip>
+  the examples create a headful browser. to run checkout headless, create the
+  browser with at least `2GiB` of memory (`memory: "2GiB"`, or `--memory 2GiB`
+  in the cli). heavy checkout pages can exhaust a `1GiB` headless browser, which
+  then stops responding to KERNEL during authorization and fill.
+</Tip>
+
+`browser_live_view_url` lets the user watch the checkout during confirmation
+and agentcard approval pauses. `presentLiveView` represents your authenticated
+user-facing page: keep the url server-side with the user and browser session
+binding, render or embed it only after checking that session, and remove it when
+you delete or time out the browser. don't log the url or put it in model context.
+see [live view](/browsers/live-view#embedding-in-an-iframe) for iframe and csp
+requirements.
+
+connect your existing agent to `browser.cdp_ws_url`. see [Controlling a Browser](/introduction/control) for supported connection options.
+
+navigate to checkout in this session before verifying the purchase. use the same
+session to inspect and submit it; the vault attachment includes items created later.
+
+### 2. Verify and confirm the purchase
+
+1. let the agent propose the merchant, amount, currency, and item or cart contents. treat every proposed value as untrusted.
+2. independently obtain the expected values from a trusted source. prefer your order or cart backend. when no backend exists, use deterministic page extraction with fixed selectors or structured page data, not another model response.
+3. normalize the values in your controller and compare the proposal with the trusted result. compare the amount in minor currency units and require the merchant, currency, and item or cart contents to match.
+4. stop when any value is missing, cannot be verified, or disagrees. do not create or update a card item and do not invoke authorization.
+5. show the independently verified values to the user and wait for explicit confirmation.
+6. freeze that verified, confirmed purchase object. derive the card specification and any authorization request from that same object. do not accept replacement values from the agent after confirmation.
+
+for stripe payment links, see [checkout-specific notes](#checkout-specific-notes)
+for structured response fields and adaptive pricing.
+
+### 3. Collect other checkout fields
+
+collect required email, billing, shipping, phone, and other customer fields from
+the user or their previously approved backend data. pass them separately from
+payment input; don't ask the agent to invent missing values.
+
+answer any agent disclosure truthfully in the merchant's form and verify the
+control is selected before submission. if a required field or disclosure can't
+be completed and verified, stop. see [checkout-specific notes](#checkout-specific-notes)
+for stripe's disclosure controls.
+
+<a id="4-fill-link-cards-or-pass-agentcard-aliases" />
+<a id="4-fill-payment-fields" />
+
+### 4. Prepare payment input and submit once
+
+every payment source follows the same pattern, using the frozen purchase object
+from step 2, a connected wallet in the same vault, and this browser session:
+
+1. create the purchase item from the frozen purchase object.
+2. authorize it where the payment source requires it, and present any returned action through your controller with the [hosted-action flow](#present-hosted-actions-in-your-application).
+3. wait until the item is ready, then put the payment details into the checkout without the agent seeing them: KERNEL's `fill` for most sources, or aliases for agentcard.
+4. complete the remaining customer fields and disclosures, and submit checkout once.
+
+the code for each step lives on the payment source's page:
+
+| payment source | create and authorize | put payment details in the checkout | after submission |
+| --- | --- | --- | --- |
+| [user's own card](/payments/users-card/pay-with-card) | [make a purchase](/payments/users-card/pay-with-card#make-a-purchase): `authorize` with `browser_id`, no `page_url` | [fill the checkout](/payments/users-card/pay-with-card#fill-the-checkout) | [report the merchant outcome](/payments/users-card/pay-with-card#report-the-merchant-outcome) |
+| [link by stripe](/payments/wallet-providers/stripe-link) | [create and authorize a card item](/payments/wallet-providers/stripe-link#create-and-authorize-a-card-item): `authorize` with `browser_id` and the checkout's exact `page_url` | [fill the checkout](/payments/wallet-providers/stripe-link#fill-the-checkout), as a link pay token or a virtual card | [handle the outcome](/payments/wallet-providers/stripe-link#handle-the-outcome) |
+| [shop pay](/payments/wallet-providers/shop-pay) | [create and authorize a card item](/payments/wallet-providers/shop-pay#create-and-authorize-a-card-item) | [fill the checkout](/payments/wallet-providers/shop-pay#fill-the-checkout) | [report the outcome](/payments/wallet-providers/shop-pay#report-the-outcome) |
+| [agentcard](/payments/wallet-providers/agentcard) | [create a card item](/payments/wallet-providers/agentcard#create-a-card-item); don't invoke `authorize`, because authorization starts when checkout submits the aliases | give the agent the aliases, and [run checkout and observation concurrently](/payments/wallet-providers/agentcard#run-checkout-and-observation-concurrently) | [handle checkout approval](/payments/wallet-providers/agentcard#handle-checkout-approval) |
+
+for the user's own card, approval finishes during `authorize`, before `fill`
+appears, so there's nothing to wait for when the agent submits checkout. for
+agentcard, start the approval observer before the agent submits checkout: KERNEL
+holds the checkout request until the user approves it. in both cases, any action
+url must reach the user through your controller, never the agent.
+
+<a id="link-invoke-fill" />
+<a id="5-keep-agentcard-approval-and-observation-outside-the-agent" />
+<a id="5-agentcard-only-observe-checkout-approval" />
+
+<a id="6-verify-the-outcome" />
+
+## Verify the outcome
+
+use the merchant's trusted order record to confirm a paid order whose merchant,
+amount, currency, and items match the frozen purchase. item state, events, and the
+checkout page provide supporting evidence, not proof by themselves. if the record
+is unavailable or the sources disagree, keep the result indeterminate and don't retry.
+
+| observation                                                               | next action                                                                                     |
+| ------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------- |
+| `payment_succeeded`                                                       | verify that the merchant created the expected order                                             |
+| `payment_requires_action`                                                 | continue the existing merchant flow without resubmitting payment                                |
+| `payment_processing`                                                      | wait for the existing payment and inspect the merchant's status                                 |
+| `fill` `completed` or `credential_fill_attempted` | inspect per-field outcomes and merchant state; filling alone does not prove submission or payment success |
+| `fill` `failed`, `unknown`, or a lost response | `fill` never submits, so a retry is safe. retry only after checking the page, and never in an automatic loop. don't fall back to aliases |
+| agentcard `ready` or authorization `approved`                             | inspect charge, replay, and merchant state; reusable item state does not prove purchase success |
+| decline, expiry, rejection, failure, abandonment, or `payment_unknown`    | stop and reconcile the existing attempt before deciding whether a new purchase is appropriate   |
+| `recovery_required` | stop; reconcile the unresolved provider outcome. do not retry or delete the item or its parent wallet/vault |
+
+retain the vault id, card key, browser id, and last event id until reconciliation
+is complete. delete the browser after outcome inspection or your reconciliation
+deadline; this doesn't undo provider execution or cancel an order. keep or delete
+the vault and provider items based on future use, except when `recovery_required`
+prohibits deletion.
+
+## Checkout-specific notes
+
+<AccordionGroup>
+<Accordion title="Stripe payment links and adaptive pricing">
+
+for a stripe payment link without an order or cart backend, use the payment-link
+response as the deterministic source. the current response exposes
+`account_settings.display_name`, `line_item_group.total`,
+`line_item_group.currency`, and `line_item_group.line_items`. use dom text and
+`data-testid` attributes only as supplemental checks. stripe can render multiple
+responsive copies of a summary or omit product-level test ids in another layout,
+so don't require a specific test id or number of matching elements. these are
+stripe page details rather than a KERNEL contract. if the structured response is
+missing or its values disagree with the rendered checkout, fail verification
+instead of falling back to model inference.
+
+stripe adaptive pricing can change the checkout's displayed amount and currency
+for the browser's location. create the card item from the active presentment
+amount and currency shown to the user and submitted by that checkout, not the
+payment link's base integration amount and currency. include those active values
+in the verified purchase object and the confirmation screen.
+
+</Accordion>
+<Accordion title="Stripe agent disclosure controls">
+
+stripe can render hidden or duplicate copies of its disclosure control for
+responsive layouts. target the visible label. if the label doesn't toggle the
+control, locate the associated real `input[type="checkbox"]` and invoke its
+native dom `click()`. read that same input's `checked` property and require it to
+be `true` before submission. if you can't verify the checked state, stop without
+submitting.
+
+</Accordion>
+<Accordion title="Stripe's save with link option">
+
+stripe checkouts can pre-check "save my information with link for faster
+checkout". while it's checked, stripe also requires a phone number and won't
+submit the payment without one. unless the user asked to save their details to link, uncheck it before submitting and read
+the input's `checked` property to confirm. these are stripe page details rather
+than a KERNEL contract.
+
+</Accordion>
+<Accordion title="Missing or unconnected wallets">
+
+without a wallet item, card creation fails because `spec.wallet` must
+reference a wallet from the same vault and provider. with an unconnected link
+wallet, card creation returns a conflict. with an unconnected agentcard
+wallet, a card without `card_id` can remain `requested`, while a pinned
+`card_id` cannot be validated. neither path is ready for checkout.
+
+</Accordion>
+</AccordionGroup>
+
+## Try with a coding agent
+
+to try this flow from a coding agent with the KERNEL cli, see [build payments with a coding agent](/payments/build-with-a-coding-agent).

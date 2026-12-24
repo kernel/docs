@@ -3,11 +3,119 @@ title: "Replays"
 description: "Record and view browser sessions as mp4 videos"
 ---
 
-Replays capture browser sessions as video recordings that you can view or download later. You have full control over when replays start and stop, allowing you to capture specific interactions or workflows.
+Replays capture browser sessions as video recordings that you can view or download later. Start a recording when you create or acquire a browser to capture the whole session, or start and stop recordings yourself to capture specific interactions.
 
-## Starting and stopping recordings
+Replays aren't available for headless browsers.
 
-To start recording a browser session, use the replays API on an active browser:
+## Recording a whole session
+
+Set `start_replay: true` when you create a browser. Kernel starts recording before the create call returns, so you don't need a separate call to start it. Read the recording ID from `replay.replay_id` in the response; `replay.replay_view_url` links to the recording.
+
+<CodeGroup>
+```typescript Typescript/Javascript
+import Kernel from '@onkernel/sdk';
+
+const kernel = new Kernel();
+const kernelBrowser = await kernel.browsers.create({ start_replay: true });
+
+console.log(`Recording started with ID: ${kernelBrowser.replay?.replay_id}`);
+
+// Perform some automation...
+
+await kernel.browsers.deleteByID(kernelBrowser.session_id);
+```
+
+```python Python
+from kernel import Kernel
+
+kernel = Kernel()
+kernel_browser = kernel.browsers.create(start_replay=True)
+
+print(f"Recording started with ID: {kernel_browser.replay.replay_id}")
+
+# Perform some automation...
+
+kernel.browsers.delete_by_id(kernel_browser.session_id)
+```
+
+```go Go
+package main
+
+import (
+	"context"
+	"fmt"
+
+	"github.com/kernel/kernel-go-sdk"
+)
+
+func main() {
+	ctx := context.Background()
+	client := kernel.NewClient()
+
+	kernelBrowser, err := client.Browsers.New(ctx, kernel.BrowserNewParams{
+		StartReplay: kernel.Bool(true),
+	})
+	if err != nil {
+		panic(err)
+	}
+	fmt.Printf("Recording started with ID: %s\n", kernelBrowser.Replay.ReplayID)
+
+	// Perform some automation...
+
+	if err := client.Browsers.DeleteByID(ctx, kernelBrowser.SessionID); err != nil {
+		panic(err)
+	}
+}
+```
+
+```bash CLI
+kernel browsers create --start-replay
+```
+</CodeGroup>
+
+You don't have to stop the recording yourself. When the browser is deleted, whether you delete it or its [timeout](/browsers/termination) does, Kernel stops the recording and saves it. To save it before the browser is deleted, for example to show the replay while the browser is still running, stop it with `replays.stop()` and the `replay_id` from the response, as shown in [Recording part of a session](#recording-part-of-a-session).
+
+### Recording browsers from a pool
+
+To record a browser you acquire from a [browser pool](/browsers/pools), pass `start_replay: true` to `acquire()`. The response includes `replay.replay_id` the same way. `acquire()` returns no browser if none becomes available before `acquire_timeout_seconds` runs out, so check the response before you use it:
+
+<CodeGroup>
+```typescript Typescript/Javascript
+const browser = await kernel.browserPools.acquire("my-pool", {
+  start_replay: true,
+});
+
+if (browser?.replay) {
+  console.log(`Recording started with ID: ${browser.replay.replay_id}`);
+}
+```
+
+```python Python
+browser = kernel.browser_pools.acquire(
+    "my-pool",
+    start_replay=True,
+)
+
+if browser and browser.replay:
+    print(f"Recording started with ID: {browser.replay.replay_id}")
+```
+
+```go Go
+browser, err := client.BrowserPools.Acquire(ctx, "my-pool", kernel.BrowserPoolAcquireParams{
+	StartReplay: kernel.Bool(true),
+})
+if err != nil {
+	panic(err)
+}
+fmt.Printf("Recording started with ID: %s\n", browser.Replay.ReplayID)
+```
+</CodeGroup>
+
+To record every browser acquired from a pool, set `start_replay: true` when you create or update the pool. The `start_replay` value you pass to `acquire()` overrides the pool's setting for that browser. When you release a browser back to the pool, Kernel stops and saves its recordings.
+
+## Recording part of a session
+
+To record only part of a session, start and stop a recording on an active browser:
 
 <CodeGroup>
 ```typescript Typescript/Javascript
@@ -21,7 +129,7 @@ console.log(`Recording started with ID: ${replay.replay_id}`);
 
 // Perform some automation...
 
-await kernel.browsers.replays.stop(replay.replay_id, { id: kernelBrowser.session_id });
+await kernel.browsers.replays.stop(replay.replay_id, { id_or_name: kernelBrowser.session_id });
 console.log('Recording stopped and processing');
 ```
 
@@ -36,7 +144,7 @@ print(f"Recording started with ID: {replay.replay_id}")
 
 # Perform some automation...
 
-kernel.browsers.replays.stop(replay_id=replay.replay_id, id=kernel_browser.session_id)
+kernel.browsers.replays.stop(replay_id=replay.replay_id, id_or_name=kernel_browser.session_id)
 print("Recording stopped and processing")
 ```
 
@@ -68,7 +176,7 @@ func main() {
 	// Perform some automation...
 
 	if err := client.Browsers.Replays.Stop(ctx, replay.ReplayID, kernel.BrowserReplayStopParams{
-		ID: kernelBrowser.SessionID,
+		IDOrName: kernelBrowser.SessionID,
 	}); err != nil {
 		panic(err)
 	}
@@ -85,21 +193,21 @@ You can create multiple replay recordings for a single browser session. Each rec
 ```typescript Typescript/Javascript
 const replay1 = await kernel.browsers.replays.start(kernelBrowser.session_id);
 // Perform some automation...
-await kernel.browsers.replays.stop(replay1.replay_id, { id: kernelBrowser.session_id });
+await kernel.browsers.replays.stop(replay1.replay_id, { id_or_name: kernelBrowser.session_id });
 
 const replay2 = await kernel.browsers.replays.start(kernelBrowser.session_id);
 // Perform different automation...
-await kernel.browsers.replays.stop(replay2.replay_id, { id: kernelBrowser.session_id });
+await kernel.browsers.replays.stop(replay2.replay_id, { id_or_name: kernelBrowser.session_id });
 ```
 
 ```python Python
 replay1 = kernel.browsers.replays.start(kernel_browser.session_id)
 # Perform some automation...
-kernel.browsers.replays.stop(replay_id=replay1.replay_id, id=kernel_browser.session_id)
+kernel.browsers.replays.stop(replay_id=replay1.replay_id, id_or_name=kernel_browser.session_id)
 
 replay2 = kernel.browsers.replays.start(kernel_browser.session_id)
 # Perform different automation...
-kernel.browsers.replays.stop(replay_id=replay2.replay_id, id=kernel_browser.session_id)
+kernel.browsers.replays.stop(replay_id=replay2.replay_id, id_or_name=kernel_browser.session_id)
 ```
 
 ```go Go
@@ -109,7 +217,7 @@ if err != nil {
 }
 // Perform some automation...
 if err := client.Browsers.Replays.Stop(ctx, replay1.ReplayID, kernel.BrowserReplayStopParams{
-	ID: kernelBrowser.SessionID,
+	IDOrName: kernelBrowser.SessionID,
 }); err != nil {
 	panic(err)
 }
@@ -120,7 +228,7 @@ if err != nil {
 }
 // Perform different automation...
 if err := client.Browsers.Replays.Stop(ctx, replay2.ReplayID, kernel.BrowserReplayStopParams{
-	ID: kernelBrowser.SessionID,
+	IDOrName: kernelBrowser.SessionID,
 }); err != nil {
 	panic(err)
 }
@@ -144,7 +252,7 @@ for (const replay of replays) {
 
   const videoData = await kernel.browsers.replays.download(
     replay.replay_id,
-    { id: kernelBrowser.session_id }
+    { id_or_name: kernelBrowser.session_id }
   );
 
   const content = await videoData.blob();
@@ -156,8 +264,6 @@ for (const replay of replays) {
 ```
 
 ```python Python
-import aiofiles
-
 replays = kernel.browsers.replays.list(kernel_browser.session_id)
 
 for replay in replays:
@@ -166,14 +272,14 @@ for replay in replays:
 
     video_data = kernel.browsers.replays.download(
         replay_id=replay.replay_id,
-        id=kernel_browser.session_id
+        id_or_name=kernel_browser.session_id
     )
 
     content = video_data.read()
 
     filename = f"replay-{replay.replay_id}-{kernel_browser.session_id}.mp4"
-    async with aiofiles.open(filename, 'wb') as f:
-        await f.write(content)
+    with open(filename, "wb") as f:
+        f.write(content)
 
     print(f"Saved replay to {filename}")
 ```
@@ -206,7 +312,7 @@ func main() {
 		fmt.Printf("View URL: %s\n", replay.ReplayViewURL)
 
 		videoData, err := client.Browsers.Replays.Download(ctx, replay.ReplayID, kernel.BrowserReplayDownloadParams{
-			ID: sessionID,
+			IDOrName: sessionID,
 		})
 		if err != nil {
 			panic(err)

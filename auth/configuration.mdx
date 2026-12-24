@@ -2,7 +2,12 @@
 title: "Connection Configuration"
 sidebarTitle: "Configuration"
 description: "Shared options for managed auth connections, regardless of integration flow"
+noindex: true
 ---
+
+<Note>
+  this page covers existing hosted login agent connections, which continue to work. for new authentication workflows, start with [Vault](/vaults/overview), [Fill from Vault](/auth/fill-from-vault), and [Profiles](/browsers/profiles). see [migrating from the hosted login agent](/auth/migrating-from-managed-auth) to update an existing workflow.
+</Note>
 
 Managed Auth connections use the same configuration whether you collect credentials through the [Hosted UI](/auth/hosted-ui), the [React component](/auth/react), or the [programmatic flow](/auth/programmatic). These options apply to the initial login, every background health check, and each automatic reauthentication attempt.
 
@@ -742,7 +747,7 @@ const proxy = await kernel.proxies.create({ type: 'isp' });
 const auth = await kernel.auth.connections.create({
   domain: 'example.com',
   profile_name: 'my-profile',
-  proxy: { id: proxy.id },
+  browser: { proxy: { id: proxy.id } },
 });
 ```
 
@@ -752,7 +757,7 @@ proxy = kernel.proxies.create(type="isp")
 auth = await kernel.auth.connections.create(
     domain="example.com",
     profile_name="my-profile",
-    proxy={"id": proxy.id},
+    browser={"proxy": {"id": proxy.id}},
 )
 ```
 
@@ -768,8 +773,10 @@ auth, err := client.Auth.Connections.New(ctx, kernel.AuthConnectionNewParams{
 	ManagedAuthCreateRequest: kernel.ManagedAuthCreateRequestParam{
 		Domain:      "example.com",
 		ProfileName: "my-profile",
-		Proxy: kernel.ManagedAuthCreateRequestProxyParam{
-			ID: kernel.String(proxy.ID),
+		Browser: kernel.ManagedAuthBrowserConfigParam{
+			Proxy: kernel.BrowserProxyConfigParam{
+				ID: kernel.String(proxy.ID),
+			},
 		},
 	},
 })
@@ -789,22 +796,24 @@ You can swap the proxy on an existing connection with `auth.connections.update`;
 <CodeGroup>
 ```typescript TypeScript
 await kernel.auth.connections.update(auth.id, {
-  proxy: { id: newProxy.id },
+  browser: { proxy: { id: newProxy.id } },
 });
 ```
 
 ```python Python
 await kernel.auth.connections.update(
     auth.id,
-    proxy={"id": new_proxy.id},
+    browser={"proxy": {"id": new_proxy.id}},
 )
 ```
 
 ```go Go
 _, err := client.Auth.Connections.Update(ctx, auth.ID, kernel.AuthConnectionUpdateParams{
 	ManagedAuthUpdateRequest: kernel.ManagedAuthUpdateRequestParam{
-		Proxy: kernel.ManagedAuthUpdateRequestProxyParam{
-			ID: kernel.String(newProxy.ID),
+		Browser: kernel.ManagedAuthBrowserConfigParam{
+			Proxy: kernel.BrowserProxyConfigParam{
+				ID: kernel.String(newProxy.ID),
+			},
 		},
 	},
 })
@@ -814,26 +823,28 @@ if err != nil {
 ```
 </CodeGroup>
 
-You can also override the connection's proxy for a single login by passing `proxy` on `.login()` — useful when you want to try a one-off egress without changing the connection-wide default (which would also affect subsequent health checks and reauths).
+You can also override the connection's proxy for a single login by passing `browser.proxy` on `.login()` — useful when you want to try a one-off egress without changing the connection-wide default (which would also affect subsequent health checks and reauths).
 
 <CodeGroup>
 ```typescript TypeScript
 const login = await kernel.auth.connections.login(auth.id, {
-  proxy: { id: oneOffProxy.id },
+  browser: { proxy: { id: oneOffProxy.id } },
 });
 ```
 
 ```python Python
 login = await kernel.auth.connections.login(
     auth.id,
-    proxy={"id": one_off_proxy.id},
+    browser={"proxy": {"id": one_off_proxy.id}},
 )
 ```
 
 ```go Go
 login, err := client.Auth.Connections.Login(ctx, auth.ID, kernel.AuthConnectionLoginParams{
-	Proxy: kernel.AuthConnectionLoginParamsProxy{
-		ID: kernel.String(oneOffProxy.ID),
+	Browser: kernel.ManagedAuthBrowserConfigParam{
+		Proxy: kernel.BrowserProxyConfigParam{
+			ID: kernel.String(oneOffProxy.ID),
+		},
 	},
 })
 if err != nil {
@@ -952,6 +963,106 @@ _ = login
 
 Managed auth recordings are subject to the same retention rules as other session replay recordings. Each managed auth session row stores its own `replay_id` for the recording captured during that session.
 
+## Export browser telemetry
+
+Managed auth logins run in a browser too, so they can export telemetry to [OTLP destinations](/browsers/telemetry/export) the same way. Set `browser.telemetry` with an `export` block when you create or update a connection, or on a single login, using the same shape as browser create:
+
+<CodeGroup>
+```typescript Typescript/Javascript
+const auth = await kernel.auth.connections.create({
+  domain: 'example.com',
+  profile_name: 'my-profile',
+  browser: {
+    telemetry: {
+      browser: {
+        console: { enabled: true },
+        network: { enabled: true },
+      },
+      export: {
+        otlp: { destination: { name: 'honeycomb-prod' } },
+      },
+    },
+  },
+});
+```
+
+```python Python
+auth = kernel.auth.connections.create(
+    domain="example.com",
+    profile_name="my-profile",
+    browser={
+        "telemetry": {
+            "browser": {
+                "console": {"enabled": True},
+                "network": {"enabled": True},
+            },
+            "export": {
+                "otlp": {"destination": {"name": "honeycomb-prod"}},
+            },
+        },
+    },
+)
+```
+
+```bash CLI
+kernel auth connections create \
+  --domain example.com \
+  --profile-name my-profile \
+  --telemetry=console,network \
+  --telemetry-export-otlp honeycomb-prod
+```
+</CodeGroup>
+
+A `browser.telemetry` block on update or login replaces the connection's stored telemetry config instead of merging into it, so include the categories you want captured along with the export block. On login, the block applies to that login only, and the connection keeps its stored config:
+
+<CodeGroup>
+```typescript Typescript/Javascript
+const login = await kernel.auth.connections.login(auth.id, {
+  browser: {
+    telemetry: {
+      browser: {
+        console: { enabled: true },
+        network: { enabled: true },
+      },
+      export: {
+        otlp: { destination: { name: 'honeycomb-prod' } },
+      },
+    },
+  },
+});
+```
+
+```python Python
+login = kernel.auth.connections.login(
+    auth.id,
+    browser={
+        "telemetry": {
+            "browser": {
+                "console": {"enabled": True},
+                "network": {"enabled": True},
+            },
+            "export": {
+                "otlp": {"destination": {"name": "honeycomb-prod"}},
+            },
+        },
+    },
+)
+```
+
+```bash CLI
+kernel auth connections login <connection-id> \
+  --telemetry=console,network --telemetry-export-otlp honeycomb-prod
+```
+</CodeGroup>
+
+In the CLI:
+
+- `kernel auth connections update` takes the same flags as `login`.
+- On connection create, passing a destination implies `--telemetry=all` if you omit `--telemetry`.
+- When selecting a destination on update or login, you must pass `--telemetry` in the same command, even if the connection already has capture enabled. This keeps the CLI from replacing your category selection with the default set.
+
+Kernel stores the resolved destination ID on the connection, so renaming the destination later doesn't change where the connection's logins export.
+
 ## Post-login URL
 
 After successful authentication, `post_login_url` will be set to the page where the login landed. Use this to start your automation from the right place:
@@ -1009,9 +1120,10 @@ After creating a connection, you can update its configuration with `auth.connect
 | `hitl` | Pause interactive logins on an unsolvable CAPTCHA so a person can complete it. See [human verification for CAPTCHAs](#human-verification-for-captchas) |
 | `browser.region` | Region for login, health-check, and reauth browsers. Takes effect on the next browser created for the connection |
 | `browser.location.locale` | Language for login, health-check, and reauth browsers, such as `sv-SE`. Set to `null` to go back to the region default. Takes effect on the next browser created for the connection |
-| `proxy` | Pin login, health-check, and reauth sessions to a proxy. Takes effect on the next health check or reauth |
+| `browser.challenge_handling` | Turn challenge handling on or off. This doesn't select a proxy; set `browser.proxy` separately. |
+| `browser.proxy` | Egress for login, health-check, and reauth sessions: exactly one of `mode` (`auto` or `direct`), `id`, or `name`. Takes effect on the next health check or reauth |
 
-Only the fields you include are updated—everything else stays the same. Changes to `health_check_interval`, `health_checks`, `auto_reauth`, and `proxy` take effect immediately on the running connection.
+Only the fields you include are updated—everything else stays the same. Changes to `health_check_interval`, `health_checks`, `auto_reauth`, and `browser.proxy` take effect immediately on the running connection.
 
 <CodeGroup>
 ```typescript TypeScript

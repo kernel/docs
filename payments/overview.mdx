@@ -1,0 +1,137 @@
+---
+title: "Payments"
+sidebarTitle: "Overview"
+description: "Let browser agents complete purchases without handling raw payment details"
+---
+
+your browser agent can complete purchases with KERNEL while your application keeps control of the purchase and user approval. the agent can pay with the user's own card saved with KERNEL, through a wallet provider such as link by stripe, shop pay, or agentcard, or with cards you already hold. see [choose how to pay](/payments/payment-options) to compare them. in every option, the payment method is connected to a [vault](/vaults/overview), so your agent works with payment items rather than raw card details.
+
+KERNEL's [`fill` api](/vaults/fill) safely injects stored values into browser fields without passing them through your application's injection code or the model's context. you provide an item reference, browser, and field selectors; KERNEL writes the values and returns per-field outcomes, not the values. wallet integrations supply payment material and approval; `fill` is a KERNEL operation shared with non-payment vault items.
+
+agentcard uses an integration-specific alternative: the agent enters non-sensitive aliases, and KERNEL holds a recognized checkout request for approval before agentcard executes it and KERNEL replays the response. the underlying card stays outside the browser.
+
+## Why use KERNEL payments
+
+- **keep raw values out of the application and model handoff.** use KERNEL's `fill` api to inject stored payment values instead of retrieving them and passing them through application code or agent prompts.
+- **connect wallets through native integrations.** use vault items, advertised operations, and hosted actions for connection and purchase approval. KERNEL handles the provider interaction, including link card issuance or agentcard's approved request execution and response replay.
+- **control the purchase.** verify purchase details in your application and present provider-hosted approval to the user outside the agent. vault attachments and item lifecycle checks control which browser can use the payment item.
+- **observe the attempt.** inspect value-free operation outcomes and item events, then reconcile with the merchant's order record. a completed fill or approval is not proof of payment.
+
+
+## Payment sources and wallets
+
+a payment source is where the card comes from. KERNEL doesn't issue cards: every purchase uses a card that belongs to the end user or to you. a wallet is the vault item that connects one payment source to a vault.
+
+| payment source | where the card comes from | who approves each purchase |
+| --- | --- | --- |
+| [the user's own card](/payments/users-card/overview) | the user saves it with KERNEL once (`provider: "kernel"`) | the user, through KERNEL's approval step when the card network requires one |
+| a wallet provider | the user's [link](/payments/wallet-providers/stripe-link), [shop pay](/payments/wallet-providers/shop-pay), or [agentcard](/payments/wallet-providers/agentcard) account | the user, through the wallet provider |
+| cards you already hold | your backend, a card issuer, or your own vgs vault | you |
+
+see [choose how to pay](/payments/payment-options) for the full comparison, including environments and requirements.
+
+## How payments work
+
+1. create a vault for the user or task.
+2. create a wallet item and send the user through the provider-hosted collection flow.
+3. attach the vault when you create the browser session. the attachment also covers items created later in that vault.
+4. create a card item for the verified, user-confirmed purchase. complete the provider's required preparation and approval. paying with the user's own card requires authorization before checkout; for eligible cards, KERNEL fills a network token with a one-time security code. link authorizes at the checkout page and issues a merchant-bound link pay token on supported stripe checkouts or a single-use virtual card elsewhere. shop pay authorizes at the checkout page and issues a single-use card once the shopper approves in shop. agentcard can reuse a card item with separate approval for each checkout. a [single-use card](/payments/cards-you-hold/single-use-cards) whose details you supply is ready to fill as soon as you create it. with your own vgs vault, authorization reads the card's aliases from your vault and returns a ready card with no cardholder action.
+5. invoke KERNEL's advertised `fill` operation to inject payment fields without supplying their values, then inspect the outcomes before submitting. for agentcard's alias-based flow, enter aliases and keep a trusted approval observer running while the checkout request is held.
+6. submit checkout once, complete any remaining provider-hosted approval, and reconcile with the merchant's order state. for shop pay, report the outcome with `confirm_transaction`. fill or approval alone is not payment success.
+
+`wallet` and `card` are vault item types. the wallet supplies the provider connection; the card represents payment material and its authorization state. where enabled for your organization, link and KERNEL purchases can also be `payment_request` items, which work like card items; agentcard purchases are always `card` items. retrieve the item and check `available_operations` before invoking an operation. don't assume every item supports `fill`.
+
+```mermaid
+%%{init: {"flowchart": {"nodeSpacing": 24, "rankSpacing": 28, "padding": 12}}}%%
+flowchart TD
+  U[user] --> H["wallet connection<br/>and approval"]
+  H --> W[wallet item]
+  W --> C[prepared card item]
+  C -->|fill| T["trusted controller:<br/>references and<br/>selectors"]
+  T --> F["KERNEL fills<br/>browser fields;<br/>returns value-free<br/>outcomes"]
+  F --> S["merchant form<br/>submission"]
+  C -->|agentcard| A["non-sensitive<br/>aliases"]
+  A --> E["KERNEL intercepts<br/>and holds request<br/>for approval"]
+  E --> X["agentcard<br/>executes request"]
+  X --> R["KERNEL replays<br/>response"]
+```
+
+## Wallet and card items
+
+for payment settings ui, enforce at most one wallet per provider in each vault.
+the api currently enforces uniqueness by item key, not by wallet provider, so a
+different key can create a second wallet for the same provider. list items before
+rendering provider options, hide the add option whenever that provider already
+has a wallet in any state, and reuse or recover the existing item.
+
+a card's `spec.wallet` must reference a wallet in the same vault and from the
+same provider.
+
+link and KERNEL purchases can also be `payment_request` items where they're
+enabled for your organization; [contact support](/info/support) to enable them.
+a `payment_request` takes the same spec as the provider's `card` item and
+supports the same operations. KERNEL payment requests must set
+`payment_method_id`. agentcard, shop pay, and vgs purchases and KERNEL single-use cards stay `card` items. updates to a
+`payment_request` item must set `type: "payment_request"`.
+
+for behavior specific to each payment source, see [pay with the user's card](/payments/users-card/overview), [single-use cards](/payments/cards-you-hold/single-use-cards), [link](/payments/wallet-providers/stripe-link#item-reference), [shop pay](/payments/wallet-providers/shop-pay#item-reference), [agentcard](/payments/wallet-providers/agentcard#item-reference), or [bring your own vgs vault](/payments/cards-you-hold/bring-your-own-vgs-vault#make-a-purchase).
+
+## Payment actions and recovery
+
+`action.name` can be `link_oauth`, `shop_pay_oauth`, `spend_approval`, `push_approval`, `collect`, `mfa`, `embedded_ceremony`, or `card_enrollment`. actions that require a hosted interaction include a `url`. don't send action urls or provider authorization material to the agent.
+
+`recovery_required` means a card's provider outcome is unresolved. it stops
+item wait loops and blocks new authorization, checkout, and deletion of the
+card or its parent wallet or vault. inspect existing evidence and contact the
+provider or support when manual reconciliation is needed. there is no reset
+operation; deletion is not payment recovery.
+
+## Set up a client and vault
+
+create a project-scoped client and a vault for the user. the examples on the payment source pages use these `kernel` and `vault` variables.
+
+<CodeGroup>
+
+```typescript TypeScript
+import Kernel from "@onkernel/sdk";
+
+const kernel = new Kernel({
+  projectID: process.env.KERNEL_PROJECT_ID!,
+  maxRetries: 0,
+});
+const vault = await kernel.vaults.upsert({ name: "user-12345" });
+```
+
+```python Python
+import os
+
+from kernel import Kernel
+
+kernel = Kernel(project_id=os.environ["KERNEL_PROJECT_ID"], max_retries=0)
+vault = kernel.vaults.upsert(name="user-12345")
+```
+
+```bash CLI
+kernel vaults create --name user-12345
+```
+
+</CodeGroup>
+
+## Verify the purchase
+
+your application must independently verify the merchant, items, amount, and currency before creating or authorizing a purchase. keep wallet collection and approval urls in trusted user-facing surfaces, not model context. after submission, use the merchant's order record to establish whether the expected purchase succeeded.
+
+<Warning>
+  don't retry a failed, timed-out, rejected, or indeterminate payment. a browser error, missing response, completed `fill`, or reusable card item does not prove whether the merchant created an order or money moved. inspect existing outcomes, item events, and merchant state before taking another action.
+</Warning>
+
+## Get started
+
+- [quickstart](/payments/quickstart) to save the user's card and complete a first purchase.
+- [add payments to your agent](/payments/enable-payments-in-browser-agent) for the roles, safety rules, and agent handoff.
+- [choose how to pay](/payments/payment-options) to compare the user's own card, wallet providers, and cards you already hold.
+- [pay with the user's card](/payments/users-card/overview) to let the user save their own card once, with hosted or embedded enrollment, and choose which card pays.
+- [pay through a wallet provider](/payments/wallet-providers/overview): [link by stripe](/payments/wallet-providers/stripe-link), [shop pay](/payments/wallet-providers/shop-pay), or [agentcard](/payments/wallet-providers/agentcard).
+- [pay with cards you already hold](/payments/cards-you-hold/overview): push cards from your backend, fill single-use cards, or use your own VGS vault.
+- [fill browser fields](/vaults/fill) for KERNEL's injection api, field selection, and outcome contract.
+- [pricing](/info/pricing) for vault limits and payment charges.

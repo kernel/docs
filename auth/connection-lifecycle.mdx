@@ -2,7 +2,12 @@
 title: "Connection Lifecycle"
 sidebarTitle: "Lifecycle"
 description: "How connections stay authenticated, and what to do when one breaks"
+noindex: true
 ---
+
+<Note>
+  this page covers existing hosted login agent connections, which continue to work. for new authentication workflows, start with [Vault](/vaults/overview), [Fill from Vault](/auth/fill-from-vault), and [Profiles](/browsers/profiles). see [migrating from the hosted login agent](/auth/migrating-from-managed-auth) to update an existing workflow.
+</Note>
 
 Once a Managed Auth connection is `AUTHENTICATED`, Kernel runs periodic health checks. For eligible flows, Kernel can automatically reauthenticate the session to keep it valid. This page covers the runtime lifecycle, configuration options, and recovery steps.
 
@@ -240,7 +245,7 @@ See the [API reference](https://kernel.sh/docs/api-reference/managed-auth/start-
 - **`account_choice_required` / `customer_input_required` / `external_action_required`** — Start an interactive login and complete the choice, field, or external approval. Kernel does not guess an identity or trigger notification-producing steps during unattended reauth.
 - **`account_locked`** — Unlock the account with the site directly. Calling `.login()` again before that will not help and may extend the lockout.
 - **`rate_limited`** — Wait for the site's retry window before starting another login.
-- **`bot_detected` / `captcha_blocked`** — Pin the connection to a cleaner [proxy](/auth/configuration#custom-proxy) (ISP or custom). For aggressive sites, also enable stealth and review the [bot detection guide](/browsers/bot-detection/overview). For `captcha_blocked` on interactive logins, enable [`hitl`](/auth/configuration#human-verification-for-captchas) so a person can complete the CAPTCHA in the live view instead of the login failing.
+- **`bot_detected` / `captcha_blocked`** — Pin the connection to a cleaner [proxy](/auth/configuration#custom-proxy) (ISP or custom). For aggressive sites, also enable challenge handling and review the [bot detection guide](/browsers/bot-detection/overview). For `captcha_blocked` on interactive logins, enable [`hitl`](/auth/configuration#human-verification-for-captchas) so a person can complete the CAPTCHA in the live view instead of the login failing.
 - **`unsupported_auth_method`** — Switch the account to a supported sign-in method (e.g. password + TOTP instead of a passkey) and re-link the credential.
 - **`website_error`** — Usually the site, not the connection. Retry later; if it persists, confirm the connection's `login_url` still points at a working login page.
 
@@ -283,4 +288,4 @@ To record every auth session on the connection (logins, health checks, and reaut
 
 - [Connection Configuration](/auth/configuration) — `health_check_interval`, `proxy`, `record_session`, and other shared options
 - [Credentials](/auth/configuration#credentials-and-auto-reauth) — what gets stored and how it powers auto-reauth
-- [FAQ](/auth/faq) — quick answers to common questions
+- [legacy FAQ](/auth/managed-auth-faq): answers for existing connections

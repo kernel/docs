@@ -4,7 +4,7 @@ sidebarTitle: "Browser Curl"
 description: "Send HTTP requests through Kernel browsers"
 ---
 
-Browser curl lets you run HTTP requests through Kernel browsers, automatically attaching the browser's cookie jar, transport fingerprint, [stealth and proxy settings](/browsers/bot-detection/overview), and other defaults that browsers send. This allows you to efficiently fetch resources from websites while getting the benefits of real browsers, including bot anti-detection and session cookie state.
+Browser curl sends HTTP requests through a Kernel browser's network stack, using its cookie jar, transport settings, and proxy configuration. It doesn't open a tab or run page JavaScript.
 
 ## Why use browser curl instead of `fetch()`
 
@@ -15,14 +15,33 @@ When you call `fetch()` or `httpx`, you're on a different TLS stack, IP, cookie 
 - **Cookies and storage policy** — Same cookie jar as the profile, including Chromium inclusion rules, `Set-Cookie` persistence, session cookies, encryption, `SameSite`, partitioning, and content settings. Response `Set-Cookie` headers update that same profile.
 - **Transport fingerprint** — BoringSSL TLS, ALPN, HTTP/2, Alt-Svc, connection reuse, Happy Eyeballs, certificate verification, CT/HSTS policy.
 - **Network configuration** — Proxy and PAC settings, DNS and Secure DNS, SSL and cert policy, cache, HTTP server properties, network quality signals.
-- **Default client behavior** — Chromium user agent, `Accept-Language`, brotli/zstd support, and typical fetch metadata behavior.
+- **Default client behavior** — Chromium user agent, `Accept-Language`, and brotli/zstd support.
 - **Chromium request lifecycle** — Browser-managed redirects, decompression, HTTP authentication and client certificate eligibility, and cache behavior.
+
+## Request profiles and cache bypass
+
+Send these options as request headers when [streaming](#streaming-browser-requests), or put them in the request body's `headers` map when using [buffered curl](#buffered-browser-curl). In the [CLI](/reference/cli/browsers#kernel-browsers-curl-%3Csession-id%3E-%3Curl%3E), pass each header with `-H`.
+
+### Choose a request profile
+
+- `X-Kernel-Proxy-Profile: navigate` uses top-level navigation headers and cookie rules. It supports `GET` and `POST` only. Chromium sets the navigation `Accept` header instead of forwarding a caller-supplied value. A `POST` uses form submission semantics.
+- `X-Kernel-Proxy-Profile: fetch` uses in-page `fetch()` defaults: CORS, same-origin credentials, and `Accept: */*` unless you supply `Accept`. The page origin comes from a valid HTTP(S) `Origin`, then from the origin of `Referer`, or defaults to the target's origin. Cross-origin requests don't send cookies and must pass CORS checks.
+
+Both profiles add low-entropy client hints for secure targets and apply Chromium's `strict-origin-when-cross-origin` policy to `Referer`. With `fetch`, the page origin is the default referrer. Without a profile, a plain `GET` still uses `no-cors` fetch metadata, and curl doesn't add profile client hints or forward `Referer`. Chromium still controls headers like `User-Agent`, `Sec-Fetch-*`, and `Sec-CH-UA*`.
+
+### Bypass the HTTP cache
+
+Set `X-Kernel-Proxy-Cache: no-store` to skip both reading from and writing to Chromium's HTTP cache for this request. You can use it with or without a profile. It doesn't clear existing entries. If you omit it, Chromium handles the cache as usual: a request header of `Cache-Control: no-store` alone doesn't bypass it.
+
+Kernel consumes these option headers without forwarding them to the target. Unsupported values or a method other than `GET` or `POST` with `navigate` produce a `400`. Buffered curl reports it in the response envelope's `status` field.
 
 ## Streaming browser requests
 
 Streaming requests go through the browser's Chromium network stack, and the SDK mirrors platform-native HTTP ergonomics.
 
 You can stream or read the body incrementally, which avoids buffering the full payload in the browser for large responses.
+
+The streaming endpoint (`/curl/raw`) removes `X-Stainless-*`, `X-Kernel-Project`, `X-Kernel-Project-Id`, and SDK-generated `Idempotency-Key` values before forwarding. It also removes `Content-Type` from `GET` and `HEAD` requests and drops `Accept-Language: *` so Chromium can use its own language settings. This filtering doesn't apply to the buffered request body's `headers` map.
 
 <CodeGroup>
 ```typescript Typescript/Javascript
@@ -99,16 +118,22 @@ Buffered browser curl calls the HTTP API and returns a single JSON envelope: `st
   Buffered curl loads the **entire** response body into the browser process before it returns to you. Requesting a very large payload can exhaust memory and cause OOMs. For big downloads or unknown sizes, use [streaming browser requests](#streaming-browser-requests) instead.
 </Info>
 
+This example requests a document with the `navigate` profile and bypasses the browser's HTTP cache:
+
 <CodeGroup>
 ```typescript Typescript/Javascript
 import Kernel from '@onkernel/sdk';
 
 const kernel = new Kernel();
-const browser = await kernel.browsers.create({});
+const kernelBrowser = await kernel.browsers.create({});
 
-const buffered = await kernel.browsers.curl(browser.session_id, {
+const buffered = await kernel.browsers.curl(kernelBrowser.session_id, {
   url: 'https://example.com',
   method: 'GET',
+  headers: {
+    'X-Kernel-Proxy-Profile': 'navigate',
+    'X-Kernel-Proxy-Cache': 'no-store',
+  },
 });
 console.log('body', buffered.body);
 ```
@@ -116,10 +141,18 @@ console.log('body', buffered.body);
 ```python Python
 from kernel import Kernel
 
-client = Kernel()
-browser = client.browsers.create()
+kernel = Kernel()
+kernel_browser = kernel.browsers.create()
 
-buffered = client.browsers.curl(browser.session_id, url="https://example.com", method="GET")
+buffered = kernel.browsers.curl(
+    kernel_browser.session_id,
+    url="https://example.com",
+    method="GET",
+    headers={
+        "X-Kernel-Proxy-Profile": "navigate",
+        "X-Kernel-Proxy-Cache": "no-store",
+    },
+)
 print("body", buffered.body)
 ```
 
@@ -137,14 +170,18 @@ func main() {
 	ctx := context.Background()
 	client := kernel.NewClient()
 
-	browser, err := client.Browsers.New(ctx, kernel.BrowserNewParams{})
+	kernelBrowser, err := client.Browsers.New(ctx, kernel.BrowserNewParams{})
 	if err != nil {
 		panic(err)
 	}
 
-	buffered, err := client.Browsers.Curl(ctx, browser.SessionID, kernel.BrowserCurlParams{
+	buffered, err := client.Browsers.Curl(ctx, kernelBrowser.SessionID, kernel.BrowserCurlParams{
 		URL:    "https://example.com",
 		Method: kernel.BrowserCurlParamsMethodGet,
+		Headers: map[string]string{
+			"X-Kernel-Proxy-Profile": "navigate",
+			"X-Kernel-Proxy-Cache":   "no-store",
+		},
 	})
 	if err != nil {
 		panic(err)

@@ -1,0 +1,33 @@
+---
+title: "Use Your Own Provider Credentials"
+description: "Register your own OAuth client for Link or AgentCard, or your VGS service account, as a provider configuration"
+---
+
+a provider configuration stores your organization's own credentials for a payment provider in KERNEL. by default, KERNEL connects to link and agentcard with its own oauth client, so you don't need one. a configuration replaces those default credentials with yours.
+
+| you're using | need a configuration? |
+| --- | --- |
+| [the user's own card](/payments/users-card/overview) or [shop pay](/payments/wallet-providers/shop-pay) | no. they don't use configurations. |
+| [link by stripe](/payments/wallet-providers/stripe-link) or [agentcard](/payments/wallet-providers/agentcard) | optional. create one only to use your own oauth client, for example to import users you already connected in your backend. |
+| [your own vgs vault](/payments/cards-you-hold/bring-your-own-vgs-vault) | yes. the configuration holds your read-only vgs service account. |
+
+the setup steps and code are on each provider's page: [link](/payments/wallet-providers/stripe-link#bring-your-own-link-oauth-client), [agentcard](/payments/wallet-providers/agentcard#bring-your-own-agentcard-oauth-client), and [vgs](/payments/cards-you-hold/bring-your-own-vgs-vault#register-your-service-account). this page covers the rules they share.
+
+## How configurations work
+
+a configuration stores your application's `client_id` and `client_secret`, or for vgs your service account, `vault_id`, and `environment`. it doesn't store an end user's wallet grant. credentials are encrypted at rest, and secrets are never returned.
+
+with your own client, you can connect users in your backend before creating
+wallets in KERNEL. link imports the user's oauth access and refresh tokens;
+agentcard imports the connected user's `user_id` after validating provider
+access under your configuration, without another hosted enrollment action.
+
+configurations are organization-scoped and shared across projects, unlike
+project-scoped vaults. create, update, and delete require organization-scoped
+authentication; project-scoped api keys receive `403`. names are unique within
+the organization, and duplicate creates return `409` without replacing secrets.
+
+- **selection:** choose exactly one config `id` or `name` when creating a wallet. the cli accepts `--provider-config-id` or `--provider-config-name`; responses resolve names to ids.
+- **binding:** the wallet's configuration is immutable, and cards inherit it. renaming a config preserves bindings.
+- **rotation:** updating `client_secret` affects all bound wallets. provider, client id, agentcard mode, and vgs `vault_id` and `environment` cannot change; changing clients requires a new config and new wallets.
+- **deletion:** returns `409` while any non-deleted item references the config, even if disconnected. it does not delete the external oauth client or revoke unrelated grants.

@@ -15,11 +15,11 @@ Three limits shape a workload at scale, and each is covered in [concurrency and 
 - **Create rate:** how fast you can create new browsers. Exceeding it returns `429 Too Many Requests`, which the SDKs retry automatically.
 - **Per-browser resources:** how much memory each browser has, which caps how many tabs and how heavy a page one browser can handle.
 
-Each plan has set limits, and they go up when you [upgrade your plan](/info/pricing). Enterprise limits are custom. Use [project concurrency limits](/info/projects#concurrency-limits) to split one organization's limit across teams or environments.
+On eligible Start-Up plans, organization admins can add [scaling packs](/info/scaling-packs) under **Billing** → **Subscription** → **Max Concurrency** to raise both concurrency and the create rate. You can also [upgrade your plan](/info/pricing) for higher limits. Enterprise limits are custom. Use [project concurrency limits](/info/projects#concurrency-limits) to split your organization's capacity across teams or environments.
 
 ## 2. Keep browsers fast
 
-A browser is created in about 30ms at P50 and 105ms at P99 ([performance](/browsers/performance)). Most slow starts come from configuration rather than load: custom viewports, extensions, and kiosk mode restart Chromium on creation and add seconds. Check [troubleshooting latency](/browsers/performance#troubleshooting-latency) before reaching for anything else, and run your code next to the browser with [Playwright execution](/browsers/playwright-execution) or the [code execution platform](/apps/develop) to cut the time each action takes.
+A browser is created in about 30ms at P50 and 105ms at P99 ([performance](/browsers/performance)). Most slow starts come from configuration rather than load: extensions and kiosk mode restart Chromium on creation and add seconds. Check [troubleshooting latency](/browsers/performance#troubleshooting-latency) before reaching for anything else, and run your code next to the browser with [Playwright execution](/browsers/playwright-execution) or the [code execution platform](/apps/develop) to cut the time each action takes.
 
 <span id="when-to-use-a-pool-vs-on-demand" />
 ## 3. Decide between on-demand browsers and a browser pool
@@ -48,7 +48,7 @@ Reach for a **browser pool** when:
 
 A [browser pool](/browsers/pools) keeps a set of identically-configured browsers ready for immediate use. Compared to creating browsers on demand, it gives you:
 
-- **Lowest-latency acquisition** — the browser is already booted with your configuration applied (including settings like custom viewports, extensions, and kiosk-mode live view that otherwise [restart Chromium](/browsers/performance#troubleshooting-latency) on a fresh browser), so `acquire` hands you one that's ready to drive.
+- **Lowest-latency acquisition** — the browser is already booted with your configuration applied (including settings like extensions and kiosk-mode live view that otherwise [restart Chromium](/browsers/performance#troubleshooting-latency) on a fresh browser), so `acquire` hands you one that's ready to drive.
 - **Reserved, pre-configured capacity** — a fixed set of browsers on your exact configuration, ready before traffic arrives.
 - **Higher creation throughput** — acquiring from a pool isn't subject to the [rate limit](/browsers/concurrency-and-limits#rate-limits) on `browsers.create()` that high-volume workloads hit.
 
@@ -82,7 +82,8 @@ const kernel = new Kernel();
 async function processTask(taskData: any) {
   // Create browser with extended timeout for long tasks
   const session = await kernel.browsers.create({
-    stealth: true,
+    challenge_handling: { enabled: true },
+    proxy: { mode: 'auto' },
     timeout_seconds: 3600, // Destroy browser after 1 hour of inactivity
   });
 
@@ -131,7 +132,8 @@ async function initializePool() {
     name: POOL_NAME,
     size: 25, // Balance cost and availability
     timeout_seconds: 300, // Destroy browsers after 5 minutes of inactivity
-    stealth: true,
+    challenge_handling: { enabled: true },
+    proxy: { mode: 'auto' },
     headless: false, // headless: true for cost savings if no live view needed
   });
 }
