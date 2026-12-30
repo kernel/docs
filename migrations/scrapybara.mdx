@@ -15,9 +15,9 @@ title: "Scrapybara"
 | **Challenge handling and managed proxy** | ❌ Not available | Enable `challenge_handling` and set `proxy.mode` to `auto` |
 | **Replays** | ❌ Not available | `kernel.browsers.replays.start()` and `kernel.browsers.replays.stop()` |
 | **Save Auth** | `instance.browser.save_auth(name="default")` | Create [Profile](/browsers/profiles). Then create browser with `kernel.browsers.create(profile={"name": "profile1", "save_changes": true})` |
-| **Click** | `instance.computer(action="click_mouse", button="left")` | `kernel.browsers.computer.click_mouse(id=session_id, x=100, y=200)` |
-| **Drag** | `instance.computer(action="drag_mouse", path=[[100, 200], [300, 400]])` | `kernel.browsers.computer.drag_mouse(id=session_id, path=[[100, 200], [150, 220], [200, 260]])` |
-| **Screenshot** | `instance.computer(action="take_screenshot").base64_image` | `kernel.browsers.computer.capture_screenshot(id=session_id)` |
+| **Click** | `instance.computer(action="click_mouse", button="left")` | `kernel.browsers.computer.click_mouse(id_or_name=session_id, x=100, y=200)` |
+| **Drag** | `instance.computer(action="drag_mouse", path=[[100, 200], [300, 400]])` | `kernel.browsers.computer.drag_mouse(id_or_name=session_id, path=[[100, 200], [150, 220], [200, 260]])` |
+| **Screenshot** | `instance.computer(action="take_screenshot").base64_image` | `kernel.browsers.computer.capture_screenshot(id_or_name=session_id)` |
 
 ## How to migrate
 
@@ -168,14 +168,14 @@ kernel_browser = await kernel.browsers.create()
 
 # Click at specific coordinates
 kernel.browsers.computer.click_mouse(
-    id=kernel_browser.session_id,
+    id_or_name=kernel_browser.session_id,
     x=100,
     y=200
 )
 
 # Drag from one position to another
 kernel.browsers.computer.drag_mouse(
-    id=kernel_browser.session_id,
+    id_or_name=kernel_browser.session_id,
     path=[[100, 200], [150, 220], [200, 260]],
     button="left",
     delay=0,
@@ -186,14 +186,14 @@ kernel.browsers.computer.drag_mouse(
 
 # Type text with optional delay
 kernel.browsers.computer.type_text(
-    id=kernel_browser.session_id,
+    id_or_name=kernel_browser.session_id,
     text="Hello World",
     delay=100
 )
 
 # Take a full screenshot
 with open('screenshot.png', 'wb') as f:
-    image_data = kernel.browsers.computer.capture_screenshot(id=kernel_browser.session_id)
+    image_data = kernel.browsers.computer.capture_screenshot(id_or_name=kernel_browser.session_id)
     f.write(image_data.read())
 ```
 
@@ -222,13 +222,13 @@ For a complete reference of all available Computer Controls methods in Kernel, s
 | **File Download** | Via browser, then `instance.file()` | `kernel.browsers.fs.read_file()` |
 | **Process Control** | `instance.bash()` | `kernel.browsers.process.*` |
 | **Proxy Support** | ❌ Not available | Create [Proxy](/proxies/overview#create-a-proxy). Then create browser with `kernel.browsers.create(proxy_id=proxy.id)` |
-| **Click Mouse** | `instance.computer(action="click_mouse", button="left")` | `kernel.browsers.computer.click_mouse(id=session_id, x=100, y=200)` |
-| **Move Mouse** | `instance.computer(action="move_mouse", coordinates=[100, 200])` | `kernel.browsers.computer.move_mouse(id=session_id, x=100, y=200)` |
-| **Drag Mouse** | `instance.computer(action="drag_mouse", path=[[100, 200], [300, 400]])` | `kernel.browsers.computer.drag_mouse(id=session_id, path=[[100, 200], [150, 220], [200, 260]])` |
-| **Scroll** | `instance.computer(action="scroll", coordinates=[100, 100], delta_x=0, delta_y=200)` | `kernel.browsers.computer.scroll(id=session_id, delta_x=0, delta_y=100)` |
-| **Type Text** | `instance.computer(action="type_text", text="Hello")` | `kernel.browsers.computer.type_text(id=session_id, text="Hello")` |
-| **Press Key** | `instance.computer(action="press_key", keys=["ctrl", "c"])` | `kernel.browsers.computer.press_key(id=session_id, keys=["Ctrl+t"])` |
-| **Take Screenshot** | `instance.computer(action="take_screenshot").base64_image` | `kernel.browsers.computer.capture_screenshot(id=session_id)` |
+| **Click Mouse** | `instance.computer(action="click_mouse", button="left")` | `kernel.browsers.computer.click_mouse(id_or_name=session_id, x=100, y=200)` |
+| **Move Mouse** | `instance.computer(action="move_mouse", coordinates=[100, 200])` | `kernel.browsers.computer.move_mouse(id_or_name=session_id, x=100, y=200)` |
+| **Drag Mouse** | `instance.computer(action="drag_mouse", path=[[100, 200], [300, 400]])` | `kernel.browsers.computer.drag_mouse(id_or_name=session_id, path=[[100, 200], [150, 220], [200, 260]])` |
+| **Scroll** | `instance.computer(action="scroll", coordinates=[100, 100], delta_x=0, delta_y=200)` | `kernel.browsers.computer.scroll(id_or_name=session_id, delta_x=0, delta_y=100)` |
+| **Type Text** | `instance.computer(action="type_text", text="Hello")` | `kernel.browsers.computer.type_text(id_or_name=session_id, text="Hello")` |
+| **Press Key** | `instance.computer(action="press_key", keys=["ctrl", "c"])` | `kernel.browsers.computer.press_key(id_or_name=session_id, keys=["Ctrl+t"])` |
+| **Take Screenshot** | `instance.computer(action="take_screenshot").base64_image` | `kernel.browsers.computer.capture_screenshot(id_or_name=session_id)` |
 | **Get Cursor Position** | `instance.computer(action="get_cursor_position").output` | Use `move_mouse` with tracking |
 
 ---
