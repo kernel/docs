@@ -644,6 +644,55 @@ single-use describes the provider-issued card, not one-use alias consumption. `f
 
 don't repeat `authorize` or create a replacement item to retry an unknown purchase. inspect outcomes, item events, and the merchant's order state first.
 
+## Read the wallet's spend limits and account info
+
+a connected wallet can also report link's live view of the account: agent wallet spend limits, step-up status, and the account profile. none of it is required to pay; it's available when you want it, for example to tell the user what their wallet covers before asking them to approve a purchase. request `link_user_info` when `available_expansions` advertises it; the expansion passes link's data through at request time, and KERNEL stores none of it, so read it again whenever you need it.
+
+<CodeGroup>
+
+```typescript TypeScript
+wallet = await kernel.vaults.items.retrieve(wallet.key, {
+  id_or_name: vault.id,
+  expand: ["link_user_info"],
+});
+
+const info = wallet.expanded?.link_user_info;
+const limits = info?.agent_wallet_spend_limits;
+console.log(limits?.per_transaction.limit, limits?.daily.remaining);
+```
+
+```python Python
+wallet = kernel.vaults.items.retrieve(
+    wallet.key,
+    id_or_name=vault.id,
+    expand=["link_user_info"],
+)
+
+info = wallet.expanded.link_user_info if wallet.expanded else None
+limits = info.agent_wallet_spend_limits if info else None
+print(limits.per_transaction.limit, limits.daily.remaining)
+```
+
+```bash CLI
+kernel vaults items get user-12345 link-wallet --expand link_user_info -o json
+```
+
+</CodeGroup>
+
+`agent_wallet_spend_limits` carries `per_transaction`, `daily`, and `thirty_day` entries. the rolling entries report `limit`, `used`, and `remaining` in minor currency units, and a `null` limit means unlimited. card creation also applies the amount validation above, whatever the wallet's limits report.
+
+`agent_wallet_step_up` tells you whether link requires verification before the agent wallet can spend. when its `status` isn't `not_required` or `complete`, share `action_url` with the user like an approval url; only the user can complete verification.
+
+the expansion also returns the link account's profile: id, email, name, phone, address, balance eligibility, and default spend request currency. to use the account's saved shipping addresses at checkout, request `link_shipping_addresses` the same way; each record has an `id`, an `is_default` flag, a nullable `nickname`, and a nullable `address`.
+
+over the rest api, the expansions are the `expand` query parameter on the vault item read. see the [vault items api](https://kernel.sh/docs/api-reference/vaults/get-a-vault-item-its-currently-available-operations-and-optionally-expanded-live-data) for the complete response schemas.
+
+<Warning>
+  the expanded values are the link account holder's personal data. show them
+  only in a trusted user-facing surface, and don't print full expanded wallet
+  responses into model context.
+</Warning>
+
 ## Item reference
 
 wallet and card items accept these `spec` fields. fields not listed here are rejected. a card's `spec.wallet` must reference a link wallet in the same vault.
