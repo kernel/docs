@@ -97,13 +97,63 @@ if result.status != "completed":
 
 when supplied, `page_url` must exactly match one current top-level page, including path, query, and fragment. it isn't a navigation instruction or a prefix match. zero or multiple matching pages fail.
 
-**credentials:** omit `page_url` only when the browser has exactly one open page. credential items have no destination allowlist. your trusted controller must authorize the destination before disclosing credentials; neither `description` nor `page_url` grants or restricts that permission.
+**credentials:** omit `page_url` only when the browser has exactly one open page. to limit where a credential can be typed, pass `allowed_domain` (see below). neither the item's `description` nor its `domain` restricts where it fills.
 
 each selector must identify exactly one editable input or select across the main frame and all descendant frames, including cross-origin frames. a selector may identify a container only if it resolves to one unique editable element inside it. zero matches, multiple matches, or two bindings targeting the same element fail validation. selects match option values, not labels.
 
 this includes supported card inputs inside payment frames. filling those fields doesn't guarantee that the payment processor will accept the payment.
 
 KERNEL validates bindings before writing, then fills in request order. if navigation or a disappearing target interrupts filling, it stops instead of choosing a different page or element.
+
+## Limit a credential to one domain
+
+pass `allowed_domain` with a credential fill to refuse pages on other sites. KERNEL checks the top-level page before using any value. on a page outside the domain, `fill` returns `403 destination_denied` and writes nothing. this catches fills on a lookalike page or with the wrong credential.
+
+<CodeGroup>
+
+```typescript TypeScript
+const result = await kernel.vaults.items.performOperation(item.key, {
+  id_or_name: vault.id,
+  type: "fill",
+  browser_id: browser.session_id,
+  page_url: "https://news.ycombinator.com/login",
+  allowed_domain: "news.ycombinator.com",
+  fields: [
+    { field: "username", selector: "form:has(input[autocomplete='current-password']) input[name='acct']" },
+    { field: "password", selector: "input[autocomplete='current-password']" },
+  ],
+}, { maxRetries: 0 });
+```
+
+```python Python
+result = kernel.with_options(max_retries=0).vaults.items.perform_operation(
+    item.key,
+    id_or_name=vault.id,
+    type="fill",
+    browser_id=browser.session_id,
+    page_url="https://news.ycombinator.com/login",
+    allowed_domain="news.ycombinator.com",
+    fields=[
+        {"field": "username", "selector": "form:has(input[autocomplete='current-password']) input[name='acct']"},
+        {"field": "password", "selector": "input[autocomplete='current-password']"},
+    ],
+)
+```
+
+</CodeGroup>
+
+| `allowed_domain` | allows | refuses |
+| --- | --- | --- |
+| `example.com` | `example.com`, `login.example.com` | `example.org`, `example.com.evil.net`, `http://example.com` |
+| `login.example.com` | `login.example.com`, `eu.login.example.com` | `example.com`, `app.example.com` |
+| `acme.b2clogin.com` | `acme.b2clogin.com` | `other.b2clogin.com` |
+
+- pass one hostname per fill: the page you expect to fill. a login that moves to a single sign-on host takes that host on the fill there.
+- the check also applies when you omit `page_url`: KERNEL checks the page it selects.
+- a hostname that is a public suffix, such as `co.uk`, or an ip address returns `400 invalid_request`.
+- frames inside an allowed page aren't checked, the same as card fills.
+- set it from your own code when you can, for example from the site each credential belongs to. then a misled agent can't change it. when your agent supplies it, it catches mistakes rather than an agent that has been misled.
+- card fills reject `allowed_domain`. cards always fill on their merchant.
 
 ## Fill timing
 
