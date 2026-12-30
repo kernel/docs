@@ -11,6 +11,10 @@ Members who aren't covered by a trusted issuer keep connecting with [OAuth](/ref
 Enterprise Managed Auth controls how your organization's agents authenticate to the KERNEL MCP server. It's separate from KERNEL's [managed auth](/auth/overview) for third-party websites (Vault, Fill from Vault, and Profiles).
 </Note>
 
+<a id="how-it-works" />
+<a id="supported-assertion-types" />
+<a id="trusted-issuer-kinds" />
+
 ## Three ways to connect
 
 KERNEL implements the [MCP enterprise-managed authorization extension](https://modelcontextprotocol.io/extensions/auth/enterprise-managed-authorization) and supports three paths side-by-side. You can trust up to 32 issuers in one organization and mix paths freely.
@@ -41,6 +45,8 @@ Every path requires:
 - **Organization admin access** (`org:admin`) in the KERNEL [dashboard](https://dashboard.onkernel.com). API keys and OAuth tokens can't view or edit Enterprise Managed Auth settings.
 - **Existing KERNEL organization members.** Enterprise Managed Auth never creates accounts or invites users. Invite members to your KERNEL organization before rolling it out.
 
+<a id="option-2-set-up-manually-in-the-dashboard" />
+
 ## Turn on Enterprise Managed Auth
 
 Skip this section if you're using [Claude express setup](#express-setup-from-claude), which enables it automatically.
@@ -58,6 +64,8 @@ Copy **Kernel Org ID** (`org_id`). Enter it wherever Claude, Okta, or your OIDC 
 ## Claude Auto-connect
 
 Available on Claude Team and Enterprise plans (Owner or Primary Owner in Claude).
+
+<a id="option-1-express-admin-setup-recommended" />
 
 ### Express setup from Claude
 
@@ -83,6 +91,8 @@ Express setup applies a default access level (non-destructive actions on your [d
 Express setup replaces every existing trusted issuer on your organization and revokes their active tokens within 60 seconds. To trust more than one issuer, run express setup first, then add additional issuers manually in the dashboard.
 </Warning>
 
+<a id="add-a-claude-issued-trusted-issuer" />
+
 ### Manual setup for Claude-issued assertions
 
 Use manual setup to set permissions before anyone connects or to keep existing issuers.
@@ -100,6 +110,8 @@ In **Keys** > **Enterprise Managed Auth**, click **Add issuer**, choose **Signed
 Paste your **Kernel Org ID** into Claude's **Tenant ID** field if prompted, then click **Test connection**.
 </Step>
 </Steps>
+
+<a id="add-an-okta-trusted-issuer" />
 
 ## Okta AI Agents and Cross App Access (XAA)
 
@@ -134,6 +146,8 @@ In Okta Admin, open **Directory** > **AI Agents** > **Register AI agent** (or li
 </Step>
 </Steps>
 
+<a id="add-the-issuer-in-kernel" />
+
 ### Add the Okta issuer in KERNEL
 
 Choose one of two identity-matching modes when clicking **Add issuer** (**Signed by: Identity provider**):
@@ -148,6 +162,8 @@ Fill in the remaining fields:
 - **Permissions and project scope:** Choose role permissions and project mode (see [Permissions and project scoping](#permissions-and-project-scoping)), then click **Add issuer**.
 
 To mint an ID-JAG from Okta for an internal agent, exchange the user's Okta ID token at `https://acme.okta.com/oauth2/v1/token` with `grant_type=urn:ietf:params:oauth:grant-type:token-exchange`, `requested_token_type=urn:ietf:params:oauth:token-type:id-jag`, `audience=https://auth.onkernel.com`, and `resource=https://mcp.onkernel.com/mcp`, then exchange the returned ID-JAG at `https://auth.onkernel.com/token` (see below).
+
+<a id="add-a-generic-oidc-issuer" />
 
 ## Internal agent platform (custom OIDC)
 
@@ -211,6 +227,8 @@ KERNEL returns a 10-minute Bearer access token (`access_token`) valid for `https
 </Step>
 </Steps>
 
+<a id="use-more-than-one-issuer" />
+
 ### Multiple issuers
 
 An organization can trust up to 32 issuers simultaneously, each with independent permissions, project scope, and allowed client IDs. Each issuer URL is globally unique across KERNEL—adding a URL registered to another organization fails with `issuer_in_use` until removed there.
@@ -251,11 +269,15 @@ With **Personal projects** (`per_user_project`), KERNEL auto-creates and binds e
 - **Persistence:** Follows the member across issuer changes (for example, switching from Claude-issued to Okta).
 - **Deleted vs. archived:** If a personal project is deleted, KERNEL creates a fresh one on the next exchange. If an admin archives it, KERNEL refuses tokens with `access_denied` until restored. Archived projects count toward your org's personal-project limit; deleted ones don't.
 
+<a id="security-and-token-lifetime" />
+
 ## Security, revocation, and offboarding
 
 - **10-minute access tokens, no refresh tokens:** Every renewal re-checks that Enterprise Managed Auth is enabled, the issuer is active, the user is an active org member, and their role and project still allow access.
 - **Single-use assertions:** Replayed assertions, expired assertions, and assertions with `exp - iat > 10 minutes` are rejected.
 - **MCP-only audience:** Assertions requesting any `resource` other than `https://mcp.onkernel.com/mcp` are rejected.
+
+<a id="turn-access-off" />
 
 ### Revoke access
 
